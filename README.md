@@ -103,7 +103,7 @@ ReqTestAutoAgent/
 
 1. 克隆项目
 ```bash
-git clone https://github.com/yourusername/ReqTestAutoAgent.git
+git clone https://github.com/LIYANAI666/ReqTestAutoAgent.git
 cd ReqTestAutoAgent
 ```
 
@@ -242,8 +242,8 @@ MIT License
 
 ## 联系方式
 
-- 项目地址：https://github.com/yourusername/ReqTestAutoAgent
-- 问题反馈：https://github.com/yourusername/ReqTestAutoAgent/issues
+- 项目地址：https://github.com/LIYANAI666/ReqTestAutoAgent
+- 问题反馈：https://github.com/LIYANAI666/ReqTestAutoAgent/issues
 
 ## 更新日志
 
