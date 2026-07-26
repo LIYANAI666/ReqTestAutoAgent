@@ -1,0 +1,303 @@
+{
+  "total": 59,
+  "passed": 59,
+  "failed": 0,
+  "pass_rate": "100.0%",
+  "results": [
+    {
+      "name": "正确用户名密码登录",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "错误密码拒绝登录",
+      "status": "PASS",
+      "detail": "status=401"
+    },
+    {
+      "name": "不存在用户拒绝登录",
+      "status": "PASS",
+      "detail": "status=401"
+    },
+    {
+      "name": "空字段拒绝登录",
+      "status": "PASS",
+      "detail": "status=422"
+    },
+    {
+      "name": "获取个人信息",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "更新昵称",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "更新真实姓名",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "更新部门",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "更新个人简介",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "更新头像URL",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "批量更新个人信息",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "个人信息更新验证",
+      "status": "PASS",
+      "detail": "checks=[True, True, True, True]"
+    },
+    {
+      "name": "修改密码",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "新密码登录成功",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "还原密码",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "错误旧密码拒绝修改",
+      "status": "PASS",
+      "detail": "status=400"
+    },
+    {
+      "name": "弱密码拒绝修改",
+      "status": "PASS",
+      "detail": "status=400"
+    },
+    {
+      "name": "空数据更新拒绝",
+      "status": "PASS",
+      "detail": "status=400"
+    },
+    {
+      "name": "创建测试用例",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "创建第二个测试用例",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "创建边界值测试用例",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "获取测试用例列表",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "分页获取测试用例",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "获取单个测试用例",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "更新测试用例",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "更新后标题验证",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "按模块过滤",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "按测试类型过滤",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "按优先级过滤",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "关键词搜索",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "删除测试用例",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "已删除用例不可访问",
+      "status": "PASS",
+      "detail": "status=404"
+    },
+    {
+      "name": "所有16种测试类型创建",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "创建测试套件",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "获取测试套件列表",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "创建持久化测试用例",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "更新持久化个人信息",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "登出",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "重新登录",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "个人信息持久化验证",
+      "status": "PASS",
+      "detail": "checks=[True, True]"
+    },
+    {
+      "name": "测试用例数据持久化验证",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "持久化用例标题验证",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "清理持久化测试数据",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "无标题拒绝创建",
+      "status": "PASS",
+      "detail": "status=422"
+    },
+    {
+      "name": "无效测试类型拒绝",
+      "status": "PASS",
+      "detail": "status=400"
+    },
+    {
+      "name": "无效测试方法拒绝",
+      "status": "PASS",
+      "detail": "status=400"
+    },
+    {
+      "name": "无Token拒绝访问",
+      "status": "PASS",
+      "detail": "status=401"
+    },
+    {
+      "name": "无效Token拒绝访问",
+      "status": "PASS",
+      "detail": "status=401"
+    },
+    {
+      "name": "不存在的用例返回404",
+      "status": "PASS",
+      "detail": "status=404"
+    },
+    {
+      "name": "更新不存在用例返回404",
+      "status": "PASS",
+      "detail": "status=404"
+    },
+    {
+      "name": "删除不存在用例返回404",
+      "status": "PASS",
+      "detail": "status=404"
+    },
+    {
+      "name": "超长标题处理",
+      "status": "PASS",
+      "detail": "status=500"
+    },
+    {
+      "name": "特殊字符标题处理",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "邮箱注册",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "重复邮箱拒绝注册",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "name": "重复邮箱返回need_login",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "弱密码拒绝注册",
+      "status": "PASS",
+      "detail": "status=422"
+    },
+    {
+      "name": "无效邮箱拒绝注册",
+      "status": "PASS",
+      "detail": "status=400"
+    },
+    {
+      "name": "清理测试数据",
+      "status": "PASS",
+      "detail": "deleted=19 cases"
+    }
+  ]
+}

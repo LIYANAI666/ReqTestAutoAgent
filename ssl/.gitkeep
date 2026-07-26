@@ -1,0 +1,2 @@
+﻿@ This directory is for SSL certificates managed by acme.sh
+# DO NOT commit real certificates to git

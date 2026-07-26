@@ -1,0 +1,173 @@
+name: Deploy to Aliyun ECS
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '*.md'
+      - '.vscode/**'
+      - '.trae/**'
+  workflow_dispatch:
+    inputs:
+      build_frontend:
+        description: '重新构建前端'
+        type: boolean
+        default: false
+
+env:
+  ALIYUN_REGISTRY: registry.cn-hangzhou.aliyuncs.com
+  NAMESPACE: reqtestagent
+
+jobs:
+  # ==================== 构建前端 ====================
+  build-frontend:
+    name: Build Frontend
+    runs-on: ubuntu-latest
+    if: github.event.inputs.build_frontend == 'true' || github.ref == 'refs/heads/main'
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Upload dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist/
+          retention-days: 1
+
+  # ==================== 构建后端 Docker 镜像 ====================
+  build-api:
+    name: Build API Docker Image
+    runs-on: ubuntu-latest
+    needs: build-frontend
+    if: always() && !cancelled()
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download frontend dist
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend-dist/
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Aliyun Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.ALIYUN_REGISTRY }}
+          username: ${{ secrets.ALIYUN_ACR_USERNAME }}
+          password: ${{ secrets.ALIYUN_ACR_PASSWORD }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: |
+            ${{ env.ALIYUN_REGISTRY }}/${{ env.NAMESPACE }}/api:latest
+            ${{ env.ALIYUN_REGISTRY }}/${{ env.NAMESPACE }}/api:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ==================== 部署到 ECS ====================
+  deploy:
+    name: Deploy to ECS
+    runs-on: ubuntu-latest
+    needs: build-api
+    environment:
+      name: production
+      url: https://reqtest.pro
+
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.ALIYUN_HOST }}
+          port: ${{ secrets.ALIYUN_PORT || 22 }}
+          username: ${{ secrets.ALIYUN_USERNAME }}
+          key: ${{ secrets.ALIYUN_SSH_KEY }}
+          script_stop: true
+          script: |
+            set -e
+            echo "=== 开始部署 ReqTestAutoAgent ==="
+            cd /opt/reqtestagent
+
+            # 拉取最新代码
+            git pull origin main
+
+            # 登录阿里云容器镜像服务
+            echo "${{ secrets.ALIYUN_ACR_PASSWORD }}" | docker login \
+              --username="${{ secrets.ALIYUN_ACR_USERNAME }}" \
+              --password-stdin \
+              registry.cn-hangzhou.aliyuncs.com
+
+            # 拉取最新镜像
+            docker-compose pull api
+
+            # 重启服务
+            docker-compose up -d --remove-orphans api worker
+
+            # 等待服务启动
+            sleep 10
+
+            # 健康检查
+            echo "=== 健康检查 ==="
+            HEALTH_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8000/health || echo "000")
+            if [ "$HEALTH_CODE" = "200" ]; then
+              echo "✓ API 健康检查通过 (HTTP $HEALTH_CODE)"
+            else
+              echo "✗ API 健康检查失败 (HTTP $HEALTH_CODE)"
+              docker-compose logs --tail=50 api
+              exit 1
+            fi
+
+            # Nginx reload
+            docker exec reqtestagent-nginx nginx -s reload 2>/dev/null || true
+
+            echo "=== 部署完成 ==="
+            echo "访问: https://reqtest.pro"
+            echo "健康: https://reqtest.pro/health"
+
+  # ==================== 通知 ====================
+  notify:
+    name: Notify
+    runs-on: ubuntu-latest
+    needs: deploy
+    if: always()
+
+    steps:
+      - name: Summary
+        run: |
+          echo "## 🚀 部署结果" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          if [ "${{ needs.deploy.result }}" = "success" ]; then
+            echo "✅ **部署成功**" >> $GITHUB_STEP_SUMMARY
+            echo "- 生产地址: https://reqtest.pro" >> $GITHUB_STEP_SUMMARY
+            echo "- 健康检查: https://reqtest.pro/health" >> $GITHUB_STEP_SUMMARY
+            echo "- API 文档: https://reqtest.pro/docs" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "❌ **部署失败**" >> $GITHUB_STEP_SUMMARY
+            echo "请检查 GitHub Actions 日志排查问题" >> $GITHUB_STEP_SUMMARY
+          fi

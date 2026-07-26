@@ -1,0 +1,63 @@
+# ============================================================
+# 第1轮优化：核心框架升级 (2026-07-12)
+# 约束：MySQL和Redis保持不变
+# Python 3.8环境适配版本
+# ============================================================
+
+# ---- LLM 集成 (Agent核心) ----
+langchain>=0.2.0
+langchain-core>=0.2.43
+langchain-openai>=0.1.0
+openai>=1.55.0
+
+# ---- 向量数据库 ----
+faiss-cpu>=1.7.4
+sentence-transformers>=2.2.2
+
+# ---- 数据库 ----
+# MySQL 保持不变 - 仅升级客户端库
+sqlalchemy>=2.0.36
+pymysql>=1.1.0
+alembic>=1.12.1
+
+# ---- 缓存 ----
+# Redis 保持不变 - 仅升级客户端库
+redis>=6.0.0
+
+# ---- Web框架 ----
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+pydantic>=2.10.0
+pydantic-settings>=2.5.0
+
+# ---- 文档解析 ----
+PyPDF2>=3.0.1
+python-docx>=1.1.0
+markdown>=3.5.1
+
+# ---- 工具库 ----
+python-dotenv>=1.0.0
+pyyaml>=6.0.1
+requests>=2.31.0
+httpx>=0.28.0
+
+# ---- 测试框架 ----
+pytest>=8.0.0
+pytest-asyncio>=0.24.0
+pytest-cov>=5.0.0
+pytest-mock>=3.12.0
+
+# ---- 代码质量 ----
+ruff>=0.4.0
+mypy>=1.11.0
+
+# ---- 日志 ----
+loguru>=0.7.2
+
+# ---- 数据处理 ----
+pandas>=2.2.0
+numpy>=1.26.2
+
+# ---- 其他 ----
+tenacity>=8.2.3
+tqdm>=4.66.1

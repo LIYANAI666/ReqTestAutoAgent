@@ -1,0 +1,61 @@
+version: '3.8'
+
+services:
+  # API服务 (开发模式 - 带代码热重载)
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: reqtestagent-api-dev
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/reqtestagent_dev
+      - REDIS_URL=redis://redis:6379/0
+      - LOG_LEVEL=DEBUG
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - TESTING=True
+    depends_on:
+      - db
+      - redis
+    volumes:
+      - .:/app
+    networks:
+      - reqtestagent-dev-network
+    restart: unless-stopped
+
+  # 数据库服务
+  db:
+    image: postgres:15-alpine
+    container_name: reqtestagent-db-dev
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=reqtestagent_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+    networks:
+      - reqtestagent-dev-network
+    restart: unless-stopped
+
+  # Redis服务
+  redis:
+    image: redis:7-alpine
+    container_name: reqtestagent-redis-dev
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_dev_data:/data
+    networks:
+      - reqtestagent-dev-network
+    restart: unless-stopped
+
+volumes:
+  postgres_dev_data:
+  redis_dev_data:
+
+networks:
+  reqtestagent-dev-network:
+    driver: bridge

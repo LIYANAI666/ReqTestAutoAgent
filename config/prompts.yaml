@@ -1,0 +1,123 @@
+# Prompt模板配置
+# 用于LangChain的Prompt模板管理
+
+requirement_analysis:
+  template: |
+    你是一个专业的需求分析师。请分析以下需求文档，提取关键信息。
+    
+    需求文档：
+    {requirement_text}
+    
+    请按以下格式输出：
+    1. 功能点列表
+    2. 输入字段及约束条件
+    3. 输出字段
+    4. 业务规则
+    5. 异常场景
+    
+  input_variables:
+    - requirement_text
+
+test_case_generation:
+  template: |
+    你是一个专业的测试工程师。请基于以下信息生成测试用例。
+    
+    功能描述：
+    {function_description}
+    
+    输入字段：
+    {input_fields}
+    
+    测试方法：
+    {test_methods}
+    
+    请按以下格式生成测试用例：
+    - 用例ID
+    - 用例标题
+    - 测试步骤
+    - 预期结果
+    - 优先级
+    
+  input_variables:
+    - function_description
+    - input_fields
+    - test_methods
+
+equivalence_class:
+  template: |
+    请对以下输入字段进行等价类划分。
+    
+    字段名：{field_name}
+    字段类型：{field_type}
+    约束条件：{constraints}
+    
+    请输出：
+    1. 有效等价类（至少2个）
+    2. 无效等价类（至少3个）
+    3. 每个等价类的代表值
+    
+  input_variables:
+    - field_name
+    - field_type
+    - constraints
+
+boundary_value:
+  template: |
+    请对以下输入字段进行边界值分析。
+    
+    字段名：{field_name}
+    字段类型：{field_type}
+    取值范围：{value_range}
+    
+    请输出所有边界点及其预期结果：
+    - 最小边界-1
+    - 最小边界
+    - 最小边界+1
+    - 正常值
+    - 最大边界-1
+    - 最大边界
+    - 最大边界+1
+    
+  input_variables:
+    - field_name
+    - field_type
+    - value_range
+
+bug_analysis:
+  template: |
+    请分析以下BUG，提取关键信息。
+    
+    BUG标题：{bug_title}
+    BUG描述：{bug_description}
+    复现步骤：{reproduction_steps}
+    
+    请输出：
+    1. BUG类型
+    2. 根本原因
+    3. 影响范围
+    4. 预防措施
+    
+  input_variables:
+    - bug_title
+    - bug_description
+    - reproduction_steps
+
+change_detection:
+  template: |
+    请比较两个需求文档的差异。
+    
+    原需求：
+    {original_requirement}
+    
+    新需求：
+    {new_requirement}
+    
+    请输出：
+    1. 新增功能点
+    2. 修改功能点
+    3. 删除功能点
+    4. 受影响的测试用例类型
+    
+  input_variables:
+    - original_requirement
+    - new_requirement

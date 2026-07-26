@@ -1,0 +1,67 @@
+# 日志配置
+version: 1
+disable_existing_loggers: False
+
+formatters:
+  default:
+    format: '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    datefmt: '%Y-%m-%d %H:%M:%S'
+  detailed:
+    format: '%(asctime)s - %(name)s - %(levelname)s - %(module)s - %(funcName)s - %(lineno)d - %(message)s'
+    datefmt: '%Y-%m-%d %H:%M:%S'
+
+handlers:
+  console:
+    class: logging.StreamHandler
+    level: INFO
+    formatter: default
+    stream: ext://sys.stdout
+  
+  file:
+    class: logging.handlers.RotatingFileHandler
+    level: DEBUG
+    formatter: detailed
+    filename: logs/app.log
+    maxBytes: 10485760  # 10MB
+    backupCount: 5
+    encoding: utf-8
+  
+  error_file:
+    class: logging.handlers.RotatingFileHandler
+    level: ERROR
+    formatter: detailed
+    filename: logs/error.log
+    maxBytes: 10485760  # 10MB
+    backupCount: 5
+    encoding: utf-8
+
+loggers:
+  # 项目根日志
+  '':
+    level: INFO
+    handlers: [console, file, error_file]
+    propagate: False
+  
+  # Agent模块日志
+  agents:
+    level: DEBUG
+    handlers: [console, file]
+    propagate: False
+  
+  # LLM集成日志
+  integrations.llm:
+    level: DEBUG
+    handlers: [console, file]
+    propagate: False
+  
+  # 数据库日志
+  integrations.database:
+    level: INFO
+    handlers: [console, file]
+    propagate: False
+  
+  # API日志
+  api:
+    level: INFO
+    handlers: [console, file]
+    propagate: False

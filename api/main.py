@@ -1,0 +1,301 @@
+"""
+FastAPI应用入口
+"""
+from contextlib import asynccontextmanager
+from datetime import datetime
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from api.models import HealthCheckResponse
+from utils.logger import get_logger
+from api.routes import requirement, bug, change, auth
+from api.routes import ui_test, comprehensive_testcases, testcases
+from api.routes import project, deep_analysis, verification
+from orchestrator.api.routes import workflow
+
+logger = get_logger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """
+    应用生命周期管理
+    
+    在应用启动时初始化资源，关闭时清理资源
+    """
+    # 启动时
+    logger.info("应用启动中...")
+    
+    try:
+        # 初始化数据库
+        from data import get_database
+        db = get_database()
+        db.create_all()
+        logger.info("数据库初始化成功")
+        
+        # 初始化向量存储
+        from integrations.vector_store import init_default_collections
+        try:
+            init_default_collections()
+            logger.info("向量存储初始化成功")
+        except Exception as e:
+            logger.warning(f"向量存储初始化失败: {str(e)}")
+        
+        logger.info("应用启动完成")
+        
+    except Exception as e:
+        logger.error(f"应用启动失败: {str(e)}")
+    
+    yield
+    
+    # 关闭时
+    logger.info("应用关闭中...")
+    logger.info("应用关闭完成")
+
+
+# 创建FastAPI应用
+app = FastAPI(
+    title="需求驱动的测试用例智能生成Agent",
+    description="""
+## 项目介绍
+
+这是一个基于AI的测试用例智能生成系统，主要功能：
+
+- **需求解析**：自动解析PRD和需求文档
+- **用例生成**：基于等价类、边界值等方法自动生成测试用例
+- **BUG关联**：关联历史BUG，补充异常场景
+- **向量搜索**：基于语义相似度搜索历史用例和BUG
+
+## 技术栈
+
+- **框架**: FastAPI + SQLAlchemy
+- **AI**: LangChain + OpenAI GPT
+- **向量数据库**: FAISS
+- **测试框架**: pytest
+    """,
+    version="1.0.0",
+    lifespan=lifespan
+)
+
+# 配置CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+        "http://localhost:8080",
+        "http://localhost:5173",
+        "http://localhost:5174",
+        # 生产环境域名
+        "https://reqtest.pro",
+        "https://www.reqtest.pro",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+# 全局Token校验中间件 - 保护所有 /api/v1/ 接口（除认证相关外）
+@app.middleware("http")
+async def auth_token_middleware(request: Request, call_next):
+    # 无需token验证的路径列表
+    public_paths = [
+        "/api/v1/auth/login",
+        "/api/v1/auth/login/phone",
+        "/api/v1/auth/login/email",
+        "/api/v1/auth/register",
+        "/api/v1/auth/register/email",
+        "/api/v1/auth/send-sms-code",
+        "/api/v1/auth/send-email-code",
+        "/api/v1/auth/captcha/image",
+        "/health",
+        "/api/info",
+        "/",
+        "/docs",
+        "/redoc",
+        "/openapi.json",
+    ]
+    
+    # 检查当前路径是否需要token验证
+    if request.url.path.startswith("/api/v1/"):
+        # 检查是否是公开路径
+        is_public = any(
+            request.url.path == p or request.url.path.startswith(p + "/")
+            for p in public_paths
+        )
+        
+        if not is_public:
+            # 验证Authorization头
+            auth_header = request.headers.get("Authorization")
+            if not auth_header or not auth_header.startswith("Bearer "):
+                return JSONResponse(
+                    status_code=401,
+                    content={
+                        "success": False,
+                        "message": "未携带有效登录令牌，请先登录",
+                        "detail": "缺少Bearer token"
+                    }
+                )
+    
+    response = await call_next(request)
+    return response
+
+
+# 全局异常处理
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    """全局异常处理 - 记录详细错误日志"""
+    import traceback
+    tb = traceback.format_exc()
+    logger.error(f"全局异常 [{type(exc).__name__}]: {str(exc)}\n路径: {request.method} {request.url.path}\n{tb}")
+    return JSONResponse(
+        status_code=500,
+        content={
+            "success": False,
+            "message": "内部服务器错误，请稍后重试",
+            "detail": str(exc) if app.debug else None
+        }
+    )
+
+
+# 注册路由
+
+app.include_router(auth.router, prefix="/api/v1")
+app.include_router(requirement.router, prefix="/api/v1")
+app.include_router(testcases.router, prefix="/api/v1")
+app.include_router(project.router, prefix="/api/v1")
+app.include_router(bug.router, prefix="/api/v1")
+app.include_router(change.router, prefix="/api/v1")
+app.include_router(ui_test.router, prefix="/api/v1")
+app.include_router(comprehensive_testcases.router, prefix="/api/v1")
+app.include_router(workflow.router, prefix="/api/v1")
+app.include_router(deep_analysis.router)
+app.include_router(verification.router, prefix="/api/v1")
+
+
+# 健康检查
+@app.get("/health", response_model=HealthCheckResponse, tags=["系统"])
+async def health_check():
+    """
+    健康检查 - 第3轮优化增强
+    
+    检查系统各组件状态：
+    - 数据库连接（MySQL/SQLite）
+    - 缓存连接（Redis）
+    - 向量存储（FAISS/ChromaDB）
+    - LLM API可用性
+    """
+    db_status = "healthy"
+    cache_status = "healthy"
+    vector_status = "healthy"
+    llm_status = "healthy"
+    
+    # 数据库检查
+    try:
+        from data import get_database
+        from sqlalchemy import text
+        db = get_database()
+        with db.engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+    except Exception as e:
+        db_status = f"unhealthy: {str(e)}"
+    
+    # 缓存检查（Redis - 保持不变）
+    try:
+        from config.settings import settings
+        import redis
+        if settings.CACHE_ENABLED:
+            r = redis.from_url(settings.REDIS_URL, socket_connect_timeout=2)
+            r.ping()
+            r.close()
+        else:
+            cache_status = "disabled"
+    except Exception as e:
+        cache_status = f"unhealthy: {str(e)}"
+    
+    # 向量存储检查
+    try:
+        from integrations.vector_store import get_vector_store_manager
+        manager = get_vector_store_manager()
+        manager.list_collections()
+    except Exception as e:
+        vector_status = f"unhealthy: {str(e)}"
+    
+    # LLM API检查
+    try:
+        from config.settings import settings
+        if settings.LLM_API_KEY:
+            from integrations.llm.langchain_client import get_llm_client
+            client = get_llm_client()
+            client.get_token_count("health check")
+        else:
+            llm_status = "not_configured"
+    except Exception as e:
+        llm_status = f"unhealthy: {str(e)}"
+    
+    # 综合状态
+    components = [db_status, cache_status, vector_status, llm_status]
+    healthy_count = sum(1 for c in components if c == "healthy" or c == "disabled" or c == "not_configured")
+    overall_status = "healthy" if healthy_count == 4 else "degraded" if healthy_count >= 2 else "unhealthy"
+    
+    return HealthCheckResponse(
+        status=overall_status,
+        version="1.0.0",
+        database=db_status,
+        cache=cache_status,
+        vector_store=vector_status,
+        llm=llm_status,
+        timestamp=datetime.now()
+    )
+
+
+# 根路径
+@app.get("/", tags=["系统"])
+async def root():
+    """
+    根路径
+    
+    返回API基本信息
+    """
+    return {
+        "name": "需求驱动的测试用例智能生成Agent",
+        "version": "1.0.0",
+        "docs_url": "/docs",
+        "redoc_url": "/redoc"
+    }
+
+
+# API文档信息
+@app.get("/api/info", tags=["系统"])
+async def api_info():
+    """
+    API信息
+    
+    返回API的路由信息
+    """
+    routes = []
+    for route in app.routes:
+        if hasattr(route, "path") and hasattr(route, "methods"):
+            routes.append({
+                "path": route.path,
+                "methods": list(route.methods - {"HEAD", "OPTIONS"}) if route.methods else []
+            })
+    
+    return {
+        "version": "1.0.0",
+        "total_routes": len(routes),
+        "routes": routes
+    }
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(
+        "main:app",
+        host="0.0.0.0",
+        port=8000,
+        reload=True,
+        log_level="info"
+    )
