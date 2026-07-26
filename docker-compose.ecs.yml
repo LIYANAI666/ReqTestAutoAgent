@@ -1,0 +1,53 @@
+# ============================================================
+# ECS 生产环境部署配置（轻量版）
+# 适配配置: 2核 1.6GB RAM
+# 使用 SQLite 替代 PostgreSQL 以节省内存
+# ============================================================
+version: '3.8'
+
+services:
+  # API 服务
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: reqtestagent-api
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=sqlite:///data/reqtestagent.db
+      - REDIS_URL=redis://localhost:6379/0
+      - LOG_LEVEL=INFO
+      - DEBUG=False
+      - HOST=0.0.0.0
+      - PORT=8000
+      - WORKERS=2
+      - CACHE_ENABLED=false
+      - CORS_ORIGINS=http://223.4.179.237:8000,http://localhost:5173
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - SECRET_KEY=${SECRET_KEY:-change-me-in-production}
+      - ALGORITHM=HS256
+      - ACCESS_TOKEN_EXPIRE_MINUTES=30
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    # 内存限制
+    deploy:
+      resources:
+        limits:
+          memory: 800M
+        reservations:
+          memory: 256M
+    # 日志轮转
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
