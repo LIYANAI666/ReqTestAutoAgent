@@ -682,7 +682,7 @@ async def get_library_test_cases(
     # 分页
     total_pages = (total + page_size - 1) // page_size if total > 0 else 0
     offset = (page - 1) * page_size
-    items = query.order_by(TestCaseEntity.updated_at.desc()).offset(offset).limit(page_size).all()
+    items = query.order_by(TestCaseEntity.test_id.asc()).offset(offset).limit(page_size).all()
 
     return {
         "items": [item.to_dict() for item in items],

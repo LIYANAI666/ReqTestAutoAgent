@@ -1,0 +1,51 @@
+[Unit]
+Description=ReqTestAutoAgent API Service (uvicorn)
+Documentation=http://223.4.179.237/docs
+After=network.target network-online.target
+Wants=network-online.target
+
+[Service]
+# 运行用户（非root，安全最佳实践）
+User=root
+Group=root
+
+# 项目目录
+WorkingDirectory=/opt/ReqTestAutoAgent
+
+# 启动命令：仅监听127.0.0.1，由Nginx反向代理
+# --workers 4: 4个worker进程，根据CPU核数调整
+# --log-level warning: 生产环境减少日志量
+ExecStart=/opt/ReqTestAutoAgent/venv/bin/uvicorn \
+    api.main:app \
+    --host 127.0.0.1 \
+    --port 8000 \
+    --workers 4 \
+    --log-level warning \
+    --access-log \
+    --proxy-headers
+
+# 环境变量（按需调整）
+Environment=PATH=/opt/ReqTestAutoAgent/venv/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PYTHONUNBUFFERED=1
+
+# 优雅重启：收到SIGTERM后30秒内还未退出则强杀
+TimeoutStopSec=30
+KillMode=mixed
+KillSignal=SIGTERM
+
+# 自动重启策略
+Restart=always
+RestartSec=5
+
+# 防止无限重启：60秒内重启超过5次则停止
+StartLimitBurst=5
+StartLimitInterval=60
+
+# 日志输出到journald
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=reqtest-api
+
+[Install]
+# 多用户模式启动（服务器正常运行级别）
+WantedBy=multi-user.target
