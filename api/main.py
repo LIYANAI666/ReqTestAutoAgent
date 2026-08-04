@@ -4,9 +4,11 @@ FastAPI应用入口
 from contextlib import asynccontextmanager
 from datetime import datetime
 
+import os
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
 
 from api.models import HealthCheckResponse
 from utils.logger import get_logger
@@ -87,7 +89,9 @@ app.add_middleware(
         "http://localhost:8080",
         "http://localhost:5173",
         "http://localhost:5174",
-        # 生产环境域名
+        # 生产环境
+        "http://223.4.179.237:8000",
+        "http://223.4.179.237",
         "https://reqtest.pro",
         "https://www.reqtest.pro",
     ],
@@ -158,6 +162,15 @@ async def global_exception_handler(request: Request, exc: Exception):
             "detail": str(exc) if app.debug else None
         }
     )
+
+
+# ==================== 前端静态文件服务 ====================
+
+FRONTEND_DIST = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend", "dist")
+
+# 挂载静态资源（JS/CSS/图片），路径为 /assets/
+if os.path.isdir(os.path.join(FRONTEND_DIST, "assets")):
+    app.mount("/assets", StaticFiles(directory=os.path.join(FRONTEND_DIST, "assets")), name="assets")
 
 
 # 注册路由
@@ -251,14 +264,13 @@ async def health_check():
     )
 
 
-# 根路径
+# 根路径 - 返回前端页面
 @app.get("/", tags=["系统"])
 async def root():
-    """
-    根路径
-    
-    返回API基本信息
-    """
+    """返回前端 SPA 页面"""
+    index_path = os.path.join(FRONTEND_DIST, "index.html")
+    if os.path.isfile(index_path):
+        return HTMLResponse(open(index_path, encoding="utf-8").read())
     return {
         "name": "需求驱动的测试用例智能生成Agent",
         "version": "1.0.0",
@@ -288,6 +300,21 @@ async def api_info():
         "total_routes": len(routes),
         "routes": routes
     }
+
+
+# ==================== SPA 前端路由（必须在最后） ====================
+
+@app.get("/{full_path:path}", tags=["前端"])
+async def serve_frontend(full_path: str):
+    """SPA 前端路由 - 所有非 API 路径返回 index.html"""
+    # 跳过 API/Docs/Health 路径
+    if full_path.startswith("api/") or full_path.startswith("docs") or full_path.startswith("openapi") or full_path == "health":
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+    
+    index_path = os.path.join(FRONTEND_DIST, "index.html")
+    if os.path.isfile(index_path):
+        return HTMLResponse(open(index_path, encoding="utf-8").read())
+    return JSONResponse({"detail": "Frontend not built"}, status_code=503)
 
 
 if __name__ == "__main__":
