@@ -1198,7 +1198,6 @@ async def batch_create_library_test_cases(
         raise HTTPException(status_code=400, detail="测试用例列表不能为空")
 
     repo = TestCaseRepository(session)
-    audit_service = AuditService(session)
     ip_address = _get_client_ip(request)
     username = user_data.get('username', user_id)
 
@@ -1244,14 +1243,6 @@ async def batch_create_library_test_cases(
 
                 result = repo.create(case)
                 session.flush()
-
-                audit_service.log_create(
-                    test_id=test_id,
-                    user_id=user_id,
-                    username=username,
-                    ip_address=ip_address,
-                    fields=result.to_dict()
-                )
 
                 created.append(result.to_dict())
 

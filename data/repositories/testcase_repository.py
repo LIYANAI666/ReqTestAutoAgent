@@ -170,10 +170,12 @@ class TestCaseRepository(BaseRepository[TestCaseEntity]):
         """创建审计日志（带安全flush，避免commit时死锁）"""
         audit = TestCaseAuditEntity(
             test_id=entity.test_id,
+            user_id=getattr(entity, 'user_id', None) or 'system',
             action=action,
             changed_fields=changed_fields or {},
             changed_by=getattr(entity, 'author', None) or 'system',
-            changed_at=datetime.now()
+            changed_at=datetime.now(),
+            ip_address=getattr(entity, 'ip_address', None) or '127.0.0.1'
         )
         self._session.add(audit)
         self._safe_flush()
