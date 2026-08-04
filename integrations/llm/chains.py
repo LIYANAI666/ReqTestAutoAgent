@@ -3,7 +3,7 @@ LLM Chain配置
 定义项目中使用的LangChain Chain配置
 """
 from typing import Dict, Any, Optional, Callable
-from langchain.chains import LLMChain, SequentialChain, TransformChain
+from .compat import LLMChain, SequentialChain, TransformChain
 
 from .langchain_client import get_llm_client, get_embedding_client
 from .prompts import get_prompt_manager

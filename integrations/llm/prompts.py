@@ -3,7 +3,7 @@ Prompt模板管理
 定义项目中使用的所有Prompt模板
 """
 from typing import Dict, List, Optional
-from langchain.prompts import PromptTemplate
+from langchain_core.prompts import PromptTemplate
 
 from utils.logger import get_logger
 

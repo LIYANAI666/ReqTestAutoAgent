@@ -96,3 +96,10 @@ frontend-dist/*
 
 # Deployment scripts with credentials (DO NOT commit)
 scripts/ecs_deploy.py
+scripts/ecs_upload_deploy.py
+scripts/build_and_start.py
+scripts/configure_docker.py
+scripts/direct_deploy.py
+scripts/fix_all_imports.py
+scripts/fix_and_restart.py
+scripts/fix_langchain.py

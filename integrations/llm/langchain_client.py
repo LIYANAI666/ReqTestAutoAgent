@@ -5,9 +5,9 @@ LangChain客户端封装
 import os
 from typing import Optional, List, Dict, Any, Callable
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
-from langchain.schema import HumanMessage, SystemMessage, AIMessage
-from langchain.prompts import PromptTemplate
-from langchain.chains import LLMChain
+from langchain_core.messages import HumanMessage, SystemMessage, AIMessage
+from langchain_core.prompts import PromptTemplate
+from .compat import LLMChain
 from langchain_community.callbacks.manager import get_openai_callback
 
 from utils.logger import get_logger
