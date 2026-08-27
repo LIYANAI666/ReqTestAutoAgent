@@ -102,4 +102,5 @@ scripts/configure_docker.py
 scripts/direct_deploy.py
 scripts/fix_all_imports.py
 scripts/fix_and_restart.py
-scripts/fix_langchain.py
+scripts/fix_langchain.pydocs/learning_guide/ 
+docs/learning_guide/ 
