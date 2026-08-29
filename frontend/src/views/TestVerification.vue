@@ -57,7 +57,7 @@
       >
         <template #header>
           <div class="round-header">
-            <span>{{ key.replace('round_', '第') }}轮</span>
+            <span>{{ String(key).replace('round_', '第') }}轮</span>
             <el-tag
               :type="rd.failed === 0 ? 'success' : 'danger'"
             >

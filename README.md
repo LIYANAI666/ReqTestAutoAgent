@@ -22,9 +22,9 @@ ReqTestAutoAgent是一个企业级的测试用例智能生成系统，通过AI�
 | 技术 | 说明 |
 |------|------|
 | FastAPI | 异步高性能Web框架 |
-| MySQL | 关系数据库 |
+| SQLite | 关系数据库（WAL模式） |
 | SQLAlchemy | ORM框架 |
-| Redis | 缓存服务 |
+| Redis | 缓存服务（可选） |
 | LangChain | LLM应用框架 |
 | FAISS | 向量数据库 |
 
@@ -153,16 +153,19 @@ npm run dev
 
 | 服务 | 地址 |
 |------|------|
-| 前端应用 | http://localhost:5173 |
+| 生产环境 | http://223.4.179.237:8080 |
+| 本地前端 | http://localhost:5173 |
 | API文档 | http://localhost:8000/docs |
-| ReDoc | http://localhost:8000/redoc |
+| 生产API文档 | http://223.4.179.237:8080/docs |
 
-### 默认账号
+### 默认测试账号
 
 | 用户名 | 密码 | 角色 |
 |--------|------|------|
 | admin | admin123 | 管理员 |
 | test | test123 | 测试用户 |
+| testverifier | Verify@12345 | 测试验证员 |
+| testuser_alpha | Test@123456 | Alpha测试员 |
 
 ## 开发指南
 

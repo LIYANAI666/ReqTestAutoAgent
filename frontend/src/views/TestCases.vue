@@ -265,10 +265,6 @@ function handleSelectionChange(rows: TestCase[]) {
 
 // ===== 保存选中测试用例（打开保存弹窗） =====
 function handleSaveSelected() {
-  if (!currentProject.value) {
-    ElMessage.warning('请先选择项目')
-    return
-  }
   if (selectedRowKeys.value.length === 0) {
     ElMessage.warning('请先勾选需要保存的测试用例')
     return
@@ -288,7 +284,7 @@ async function executeSaveToDb() {
       module: c.module,
       priority: c.priority,
       test_type: c.test_type || testTypeOptions.find(t => t.key === testTypeKey.value)?.label || '功能测试',
-      project_id: currentProject.value,
+      project_id: c.project_id || currentProject.value,
       preconditions: c.preconditions || '',
       test_steps: c.test_steps || '',
       test_data: c.test_data || '',
@@ -513,11 +509,11 @@ async function openHistory(row: TestCase) {
         </template>
       </div>
       <div class="tc-toolbar-right">
-        <button type="button" class="tc-btn tc-btn-danger" :disabled="selectedRowKeys.length === 0 || !currentProject || isDeleting" @click="handleBatchDelete">
+        <button type="button" class="tc-btn tc-btn-danger" :disabled="selectedRowKeys.length === 0 || isDeleting" @click="handleBatchDelete">
           <component :is="icons.DeleteIcon" class="tc-btn-icon" aria-hidden="true" />
           {{ isDeleting ? '删除中...' : `批量删除（${selectedRowKeys.length}）` }}
         </button>
-        <button type="button" class="tc-btn tc-btn-primary" :disabled="selectedRowKeys.length === 0 || !currentProject || isSaving" @click="handleSaveSelected">
+        <button type="button" class="tc-btn tc-btn-primary" :disabled="selectedRowKeys.length === 0 || isSaving" @click="handleSaveSelected">
           <component :is="icons.DownloadIcon" class="tc-btn-icon" aria-hidden="true" />
           {{ isSaving ? '保存中...' : `保存选中测试用例（${selectedRowKeys.length}）` }}
         </button>

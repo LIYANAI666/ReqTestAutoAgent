@@ -1190,8 +1190,9 @@ async def batch_create_library_test_cases(
     session: Session = Depends(get_session)
 ):
     """
-    批量创建测试用例
+    批量创建或更新测试用例（upsert）
 
+    如果 test_id 已存在且属于当前用户，则更新；否则创建新用例。
     所有操作在一个事务中完成。
     """
     if not req.cases:
@@ -1202,6 +1203,7 @@ async def batch_create_library_test_cases(
     username = user_data.get('username', user_id)
 
     created = []
+    updated = []
     failed = []
 
     try:
@@ -1214,54 +1216,90 @@ async def batch_create_library_test_cases(
                 test_method_enum = TestMethod(case_req.test_method) if case_req.test_method else TestMethod.EQUIVALENCE_CLASS
                 priority_enum = Priority(case_req.priority) if case_req.priority else Priority.P2
 
-                case = TestCaseEntity(
-                    test_id=test_id,
-                    title=case_req.title,
-                    description=case_req.description,
-                    test_type=test_type_enum,
-                    test_method=test_method_enum,
-                    requirement_id=case_req.requirement_id,
-                    project_id=case_req.project_id,
-                    module=case_req.module,
-                    priority=priority_enum,
-                    status=TestCaseStatus.GENERATED,
-                    user_id=user_id,
-                    preconditions=case_req._normalize_preconditions(),
-                    steps=case_req._normalize_steps(),
-                    postconditions=case_req.postconditions,
-                    test_data=case_req._normalize_test_data(),
-                    expected_result=case_req.expected_result,
-                    is_automated=case_req.is_automated or False,
-                    automation_code=case_req.automation_code,
-                    author=case_req.author or username,
-                    reviewer=case_req.reviewer,
-                    tags=case_req.tags,
-                    version=1,
-                    created_at=datetime.now(),
-                    updated_at=datetime.now()
-                )
+                # 检查是否已存在属于当前用户的同 test_id 用例
+                existing = session.query(TestCaseEntity).filter(
+                    and_(
+                        TestCaseEntity.test_id == test_id,
+                        TestCaseEntity.user_id == user_id,
+                        TestCaseEntity.is_deleted == False
+                    )
+                ).first()
 
-                result = repo.create(case)
-                session.flush()
+                if existing:
+                    # 更新已有用例
+                    existing.title = case_req.title
+                    existing.description = case_req.description
+                    existing.test_type = test_type_enum
+                    existing.test_method = test_method_enum
+                    existing.requirement_id = case_req.requirement_id
+                    existing.project_id = case_req.project_id
+                    existing.module = case_req.module
+                    existing.priority = priority_enum
+                    existing.preconditions = case_req._normalize_preconditions()
+                    existing.steps = case_req._normalize_steps()
+                    existing.postconditions = case_req.postconditions
+                    existing.test_data = case_req._normalize_test_data()
+                    existing.expected_result = case_req.expected_result
+                    existing.is_automated = case_req.is_automated or False
+                    existing.automation_code = case_req.automation_code
+                    existing.author = case_req.author or username
+                    existing.reviewer = case_req.reviewer
+                    existing.tags = case_req.tags
+                    existing.version = (existing.version or 0) + 1
+                    existing.updated_at = datetime.now()
+                    session.flush()
+                    updated.append(existing.to_dict())
+                else:
+                    # 创建新用例
+                    case = TestCaseEntity(
+                        test_id=test_id,
+                        title=case_req.title,
+                        description=case_req.description,
+                        test_type=test_type_enum,
+                        test_method=test_method_enum,
+                        requirement_id=case_req.requirement_id,
+                        project_id=case_req.project_id,
+                        module=case_req.module,
+                        priority=priority_enum,
+                        status=TestCaseStatus.GENERATED,
+                        user_id=user_id,
+                        preconditions=case_req._normalize_preconditions(),
+                        steps=case_req._normalize_steps(),
+                        postconditions=case_req.postconditions,
+                        test_data=case_req._normalize_test_data(),
+                        expected_result=case_req.expected_result,
+                        is_automated=case_req.is_automated or False,
+                        automation_code=case_req.automation_code,
+                        author=case_req.author or username,
+                        reviewer=case_req.reviewer,
+                        tags=case_req.tags,
+                        version=1,
+                        created_at=datetime.now(),
+                        updated_at=datetime.now()
+                    )
 
-                created.append(result.to_dict())
+                    result = repo.create(case)
+                    session.flush()
+                    created.append(result.to_dict())
 
             except ValueError as e:
                 failed.append({"index": i, "error": str(e)})
             except Exception as e:
                 session.rollback()
-                raise HTTPException(status_code=500, detail=f"批量创建第{i+1}条失败: {str(e)}")
+                raise HTTPException(status_code=500, detail=f"批量处理第{i+1}条失败: {str(e)}")
 
         safe_commit(session)
 
         _invalidate_library_cache(user_id)
 
-        logger.info(f"用户 {user_id} 批量创建 {len(created)} 个测试用例")
+        logger.info(f"用户 {user_id} 批量处理: 创建 {len(created)} 个, 更新 {len(updated)} 个测试用例")
         return {
             "success": True,
             "created_count": len(created),
+            "updated_count": len(updated),
             "failed_count": len(failed),
             "created": created,
+            "updated": updated,
             "failed": failed
         }
 
@@ -1270,7 +1308,7 @@ async def batch_create_library_test_cases(
         raise
     except Exception as e:
         session.rollback()
-        logger.error(f"批量创建测试用例失败: {str(e)}")
+        logger.error(f"批量处理测试用例失败: {str(e)}")
         raise HTTPException(status_code=500, detail=f"批量创建失败: {str(e)}")
 
 

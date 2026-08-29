@@ -72,7 +72,7 @@ export const testcaseApi = {
   },
 
   batchDeleteLibrary(ids: number[]): Promise<{ success: boolean; count: number }> {
-    return post('/testcases/library/batch/delete', { ids })
+    return del('/testcases/library/batch/delete', { data: { ids } })
   },
 
   getHistory(id: number): Promise<{ test_id: string; audits: any[] }> {

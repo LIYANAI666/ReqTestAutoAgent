@@ -1,4 +1,4 @@
-import { get, post, put } from '@/utils/http'
+import { get, post, put, del } from '@/utils/http'
 import type { UserInfo } from '@/stores/user'
 
 export interface LoginResponse {

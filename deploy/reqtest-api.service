@@ -10,12 +10,12 @@ User=root
 Group=root
 
 # 项目目录
-WorkingDirectory=/opt/ReqTestAutoAgent
+WorkingDirectory=/opt/reqtestagent
 
 # 启动命令：仅监听127.0.0.1，由Nginx反向代理
 # --workers 4: 4个worker进程，根据CPU核数调整
 # --log-level warning: 生产环境减少日志量
-ExecStart=/opt/ReqTestAutoAgent/venv/bin/uvicorn \
+ExecStart=/usr/local/bin/uvicorn \
     api.main:app \
     --host 127.0.0.1 \
     --port 8000 \
@@ -24,8 +24,8 @@ ExecStart=/opt/ReqTestAutoAgent/venv/bin/uvicorn \
     --access-log \
     --proxy-headers
 
-# 环境变量（按需调整）
-Environment=PATH=/opt/ReqTestAutoAgent/venv/bin:/usr/local/bin:/usr/bin:/bin
+# 环境变量
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
 Environment=PYTHONUNBUFFERED=1
 
 # 优雅重启：收到SIGTERM后30秒内还未退出则强杀

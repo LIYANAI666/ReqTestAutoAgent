@@ -90,6 +90,7 @@ app.add_middleware(
         "http://localhost:5173",
         "http://localhost:5174",
         # 生产环境
+        "http://223.4.179.237:8080",
         "http://223.4.179.237:8000",
         "http://223.4.179.237",
         "https://reqtest.pro",

@@ -104,3 +104,5 @@ scripts/fix_all_imports.py
 scripts/fix_and_restart.py
 scripts/fix_langchain.pydocs/learning_guide/ 
 docs/learning_guide/ 
+docs/
+
