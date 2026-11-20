@@ -41,6 +41,7 @@ class RequirementStatus(str, Enum):
 
 class TestCaseStatus(str, Enum):
     """测试用例状态枚举"""
+    __test__ = False  # 避免 pytest 因 Test 前缀误收集
     GENERATED = "generated"  # AI生成
     REVIEWING = "reviewing"  # 审核中
     APPROVED = "approved"    # 已审核
@@ -71,6 +72,7 @@ class BugSeverity(str, Enum):
 
 class TestMethod(str, Enum):
     """测试设计方法枚举"""
+    __test__ = False  # 避免 pytest 因 Test 前缀误收集
     EQUIVALENCE_CLASS = "等价类划分"
     BOUNDARY_VALUE = "边界值分析"
     SCENARIO = "场景法"
@@ -161,6 +163,7 @@ class OutputField(BaseModel):
 
 class TestStep(BaseModel):
     """测试步骤模型"""
+    __test__ = False  # 避免 pytest 因 Test 前缀误收集
     step_number: int = Field(..., description="步骤序号")
     action: str = Field(..., description="操作描述")
     expected_result: Optional[str] = Field(None, description="预期结果")

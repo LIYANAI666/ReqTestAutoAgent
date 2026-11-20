@@ -24,6 +24,7 @@ class TestGeneratorAgent(BaseAgent):
     
     基于需求自动生成测试用例，支持多种测试方法
     """
+    __test__ = False  # 避免 pytest 因 Test 前缀误收集
     
     def __init__(self):
         super().__init__(
@@ -79,7 +80,7 @@ class TestGeneratorAgent(BaseAgent):
             return AgentResult.failure("未提供有效的需求对象")
         
         self._context.add_step("start_generation", {
-            "requirement_id": requirement.requirement_id
+            "requirement_id": requirement.req_id
         })
         
         try:
@@ -87,7 +88,7 @@ class TestGeneratorAgent(BaseAgent):
             test_methods = kwargs.get("test_methods", [
                 TestMethod.EQUIVALENCE_CLASS,
                 TestMethod.BOUNDARY_VALUE,
-                TestMethod.SCENARIO_TEST
+                TestMethod.SCENARIO
             ])
             
             # 获取优先级
@@ -113,7 +114,7 @@ class TestGeneratorAgent(BaseAgent):
                 })
             
             # 3. 生成场景测试用例
-            if TestMethod.SCENARIO_TEST in test_methods:
+            if TestMethod.SCENARIO in test_methods:
                 scenario_cases = self._generate_scenario_cases(requirement)
                 all_test_cases.extend(scenario_cases)
                 self._context.add_step("scenario_test", {
@@ -137,7 +138,7 @@ class TestGeneratorAgent(BaseAgent):
             # 7. 分配用例ID
             for idx, case in enumerate(all_test_cases, 1):
                 if not case.test_id:
-                    case.test_id = f"TC{requirement.requirement_id[:8]}{idx:03d}"
+                    case.test_id = f"TC{requirement.req_id[:8]}{idx:03d}"
             
             self._context.add_step("generation_complete", {
                 "total_cases": len(all_test_cases)
@@ -146,14 +147,14 @@ class TestGeneratorAgent(BaseAgent):
             return AgentResult.success(
                 data={
                     "test_cases": all_test_cases,
-                    "requirement_id": requirement.requirement_id,
+                    "requirement_id": requirement.req_id,
                     "test_methods_used": [m.value for m in test_methods]
                 },
                 metrics={
                     "total_cases": len(all_test_cases),
                     "equivalence_class_count": len([c for c in all_test_cases if c.test_method == TestMethod.EQUIVALENCE_CLASS]),
                     "boundary_value_count": len([c for c in all_test_cases if c.test_method == TestMethod.BOUNDARY_VALUE]),
-                    "scenario_test_count": len([c for c in all_test_cases if c.test_method == TestMethod.SCENARIO_TEST]),
+                    "scenario_test_count": len([c for c in all_test_cases if c.test_method == TestMethod.SCENARIO]),
                     "exception_count": len([c for c in all_test_cases if c.exception_scenario])
                 }
             )
@@ -436,7 +437,7 @@ class TestGeneratorAgent(BaseAgent):
                     case = TestCase(
                         title=sc.get("title", "未命名场景"),
                         module=sc.get("title", "").split("-")[0].strip(),
-                        test_method=TestMethod.SCENARIO_TEST,
+                        test_method=TestMethod.SCENARIO,
                         preconditions=["系统正常登录"],
                         steps=steps,
                         test_data=sc.get("test_data", {}),
@@ -455,7 +456,7 @@ class TestGeneratorAgent(BaseAgent):
                 test_cases.append(TestCase(
                     title=f"{fp.name}-主流程测试",
                     module=fp.name,
-                    test_method=TestMethod.SCENARIO_TEST,
+                    test_method=TestMethod.SCENARIO,
                     preconditions=["系统正常登录", "测试数据准备完毕"],
                     steps=[
                         TestStep(step_number=1, action=f"进入{fp.name}模块", expected_result="成功进入"),
@@ -599,7 +600,7 @@ class UITestGeneratorAgent(TestGeneratorAgent):
         kwargs["test_methods"] = [
             TestMethod.EQUIVALENCE_CLASS,
             TestMethod.BOUNDARY_VALUE,
-            TestMethod.SCENARIO_TEST
+            TestMethod.SCENARIO
         ]
         
         result = super().execute(input_data, **kwargs)
@@ -625,7 +626,7 @@ class UITestGeneratorAgent(TestGeneratorAgent):
             test_cases.append(TestCase(
                 title=f"{fp.name}-UI布局测试",
                 module=fp.name,
-                test_method=TestMethod.SCENARIO_TEST,
+                test_method=TestMethod.SCENARIO,
                 preconditions=["浏览器正常启动"],
                 steps=[
                     TestStep(step_number=1, action="进入页面", expected_result="页面正常加载"),

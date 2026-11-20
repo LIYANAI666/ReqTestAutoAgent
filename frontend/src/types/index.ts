@@ -12,6 +12,7 @@ export interface Requirement {
 export interface TestCase {
   id: number
   test_id: string
+  project_id?: string
   title: string
   module: string
   description: string

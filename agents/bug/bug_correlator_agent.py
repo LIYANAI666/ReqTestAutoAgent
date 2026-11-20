@@ -81,7 +81,7 @@ class BugCorrelatorAgent(BaseAgent):
             return AgentResult.failure("未提供有效的需求对象")
         
         self._context.add_step("start_correlation", {
-            "requirement_id": requirement.requirement_id,
+            "requirement_id": requirement.req_id,
             "historical_bugs_count": len(historical_bugs)
         })
         
@@ -114,7 +114,7 @@ class BugCorrelatorAgent(BaseAgent):
             
             return AgentResult.success(
                 data={
-                    "requirement_id": requirement.requirement_id,
+                    "requirement_id": requirement.req_id,
                     "similar_bugs": similar_bugs,
                     "bug_analysis": bug_analysis,
                     "exception_test_cases": exception_cases,

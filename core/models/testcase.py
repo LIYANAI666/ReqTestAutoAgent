@@ -33,6 +33,7 @@ class TestCaseCreate(TestCaseBase):
 
 class TestCase(TestCaseBase, IDMixin, TimestampMixin):
     """测试用例完整模型（数据库模型）"""
+    __test__ = False  # 避免 pytest 因 Test 前缀误收集
     
     # 测试方法
     test_method: TestMethod = Field(
@@ -65,6 +66,8 @@ class TestCase(TestCaseBase, IDMixin, TimestampMixin):
     )
     expected_result: Optional[str] = Field(None, description="预期结果")
     actual_result: Optional[str] = Field(None, description="实际结果")
+    # 异常场景来源（异常测试用例生成时写入，便于质量校验统计）
+    exception_scenario: Optional[str] = Field(None, description="关联异常场景")
     
     # 执行信息
     is_automated: bool = Field(default=False, description="是否自动化")

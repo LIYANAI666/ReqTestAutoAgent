@@ -25,12 +25,14 @@ class Settings(BaseSettings):
     # LLM配置
     LLM_API_KEY: str = ""
     LLM_MODEL: str = "gpt-3.5-turbo"
+    LLM_BASE_URL: str = ""  # OpenAI 兼容端点，如通义千问 https://dashscope.aliyuncs.com/compatible-mode/v1
+    LLM_VISION_MODEL: str = "qwen-vl-plus"  # 视觉模型（UI 原型图分析）
     LLM_TEMPERATURE: float = 0.7
     LLM_MAX_TOKENS: int = 2000
-    LLM_TIMEOUT: int = 30
+    LLM_TIMEOUT: int = 60
     
-    # 数据库配置
-    DATABASE_URL: str = "mysql+pymysql://root:123456@localhost:3306/reqtestautoagent"
+    # 数据库配置（默认 SQLite，与生产 .env.ecs 保持一致；如需 MySQL 通过 .env 覆盖）
+    DATABASE_URL: str = "sqlite:///./data/reqtestagent.db"
     DATABASE_POOL_SIZE: int = 5
     DATABASE_MAX_OVERFLOW: int = 10
     DB_POOL_SIZE: int = 10

@@ -63,6 +63,10 @@ export function put<T = unknown>(url: string, data?: unknown, config?: AxiosRequ
   return http.put(url, data, config)
 }
 
+export function patch<T = unknown>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
+  return http.patch(url, data, config)
+}
+
 export function del<T = unknown>(url: string, config?: AxiosRequestConfig): Promise<T> {
   return http.delete(url, config)
 }

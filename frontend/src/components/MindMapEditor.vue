@@ -4,7 +4,7 @@
     <div class="editor-toolbar">
       <div class="toolbar-left">
         <el-button type="primary" size="small" @click="addRootChild">
-          <el-icon><Plus /></el-icon> 添加模块
+          <el-icon><Plus /></el-icon> 添加主功能
         </el-button>
         <el-button size="small" @click="expandAll">展开全部</el-button>
         <el-button size="small" @click="collapseAll">收起全部</el-button>
@@ -40,7 +40,8 @@
             <!-- 节点类型图标 -->
             <span class="node-icon">
               <el-icon v-if="data.node_type === 'root'" color="#409EFF"><HomeFilled /></el-icon>
-              <el-icon v-else-if="data.node_type === 'module'" color="#67C23A"><Folder /></el-icon>
+              <el-icon v-else-if="data.node_type === 'main_function'" color="#67C23A"><Folder /></el-icon>
+              <el-icon v-else-if="data.node_type === 'sub_function'" color="#409EFF"><FolderOpened /></el-icon>
               <el-icon v-else-if="data.node_type === 'test_point'" color="#E6A23C"><Document /></el-icon>
               <el-icon v-else color="#909399"><Memo /></el-icon>
             </span>
@@ -109,9 +110,9 @@
         <el-form-item label="节点类型">
           <el-select v-model="editForm.node_type" :disabled="editMode === 'edit' && editForm.node_type === 'root'">
             <el-option label="根节点" value="root" />
-            <el-option label="模块" value="module" />
+            <el-option label="主功能" value="main_function" />
+            <el-option label="子功能" value="sub_function" />
             <el-option label="测试点" value="test_point" />
-            <el-option label="子测试点" value="sub_point" />
           </el-select>
         </el-form-item>
         <el-form-item label="优先级">
@@ -198,7 +199,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import {
-  Plus, Check, Edit, Delete, HomeFilled, Folder, Document, Memo
+  Plus, Check, Edit, Delete, HomeFilled, Folder, FolderOpened, Document, Memo
 } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { MindMapNode } from '@/api/deepAnalysis'
@@ -209,7 +210,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'save', editedNodes: any[]): void
+  (e: 'save', rootNode: any): void
 }>()
 
 // 树形控件引用
@@ -345,7 +346,7 @@ function addRootChild() {
   editForm.value = {
     node_id: '',
     label: '',
-    node_type: 'module',
+    node_type: 'main_function',
     priority: 'P2',
     test_method: '',
     risk_level: 'low',
@@ -358,10 +359,11 @@ function addRootChild() {
 // 添加子节点
 function addChild(parent: MindMapNode) {
   editMode.value = 'add'
+  const childType = parent.node_type === 'main_function' ? 'sub_function' : 'test_point'
   editForm.value = {
     node_id: '',
     label: '',
-    node_type: 'test_point',
+    node_type: childType,
     priority: parent.priority || 'P2',
     test_method: parent.test_method || '',
     risk_level: parent.risk_level || 'low',
@@ -521,31 +523,14 @@ function handleDrop(draggingNode: any, dropNode: any, _dropType: string) {
 
 // 保存修改
 function saveEdits() {
-  const editedNodesList: any[] = []
-
-  const collectModified = (nodes: MindMapNode[]) => {
-    for (const node of nodes) {
-      if (node.is_modified) {
-        editedNodesList.push({
-          node_id: node.node_id,
-          label: node.label,
-          node_type: node.node_type,
-          priority: node.priority,
-          test_method: node.test_method,
-          description: node.description,
-          risk_level: node.risk_level,
-          parent_id: node.parent_id,
-          is_deleted: node.is_deleted,
-          is_modified: node.is_modified
-        })
-      }
-      if (node.children) collectModified(node.children)
-    }
+  if (!treeData.value.length) {
+    ElMessage.warning('暂无思维导图数据')
+    return
   }
-  collectModified(treeData.value)
 
   saving.value = true
-  emit('save', editedNodesList)
+  const rootNode = JSON.parse(JSON.stringify(treeData.value[0]))
+  emit('save', rootNode)
 
   // 重置修改状态
   setTimeout(() => {

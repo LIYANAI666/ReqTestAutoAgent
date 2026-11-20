@@ -339,7 +339,7 @@ async function sendLoginSmsCode() {
  ElMessage.error(data.message);
  }
  }
- catch (error) {
+ catch {
  ElMessage.error('发送失败，请稍后重试');
  }
 }
@@ -370,7 +370,7 @@ async function sendRegisterSmsCode() {
  refreshRegisterCaptcha();
  }
  }
- catch (error) {
+ catch {
  ElMessage.error('发送失败，请稍后重试');
  }
 }

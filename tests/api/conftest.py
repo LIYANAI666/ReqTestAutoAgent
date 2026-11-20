@@ -60,6 +60,9 @@ def setup_test_db():
     """Setup test database before all tests"""
     from data.database import get_database
     db = get_database()
+    # 先清理上一次运行可能残留的表结构，避免旧 schema / 旧索引导致
+    # "index already exists" 之类的非确定性失败
+    db.drop_all()
     db.create_all()
     yield
     # Cleanup
@@ -84,6 +87,9 @@ def clean_test_data(test_app):
     session = get_session()
     try:
         # 按顺序清理子表再父表，避免外键约束问题
+        session.execute(text("DELETE FROM workflow_test_cases"))
+        session.execute(text("DELETE FROM workflow_mind_maps"))
+        session.execute(text("DELETE FROM mindmap_versions"))
         session.execute(text("DELETE FROM test_case_audits"))
         session.execute(text("DELETE FROM test_executions"))
         session.execute(text("DELETE FROM suite_case_relations"))

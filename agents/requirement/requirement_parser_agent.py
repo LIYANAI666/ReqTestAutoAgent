@@ -5,11 +5,12 @@
 from typing import Any, Dict, List, Optional
 from datetime import datetime
 import json
+import uuid
 
 from agents.base import BaseAgent, AgentResult
 from integrations.llm import get_llm_client, get_prompt_manager
 from core.models.requirement import Requirement, FunctionPoint
-from core.models.base import InputField
+from core.models.base import InputField, OutputField
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -158,7 +159,7 @@ class RequirementParserAgent(BaseAgent):
             )
             
             self._context.add_step("requirement_built", {
-                "requirement_id": requirement.requirement_id
+                "requirement_id": requirement.req_id
             })
             
             return AgentResult.success(
@@ -306,8 +307,15 @@ class RequirementParserAgent(BaseAgent):
             function_points.append(FunctionPoint(
                 name=fp_data.get("name", ""),
                 description=fp_data.get("description", ""),
-                input_fields=fp_data.get("input_fields", []),
-                output_fields=fp_data.get("output_fields", []),
+                # LLM 输出多为字符串列表，需转换为模型对象
+                input_fields=[
+                    f if not isinstance(f, str) else InputField(name=f, field_type="string")
+                    for f in fp_data.get("input_fields", [])
+                ],
+                output_fields=[
+                    f if not isinstance(f, str) else OutputField(name=f, field_type="string")
+                    for f in fp_data.get("output_fields", [])
+                ],
                 business_rules=fp_data.get("business_rules", [])
             ))
         
@@ -331,13 +339,17 @@ class RequirementParserAgent(BaseAgent):
         
         # 创建Requirement对象
         requirement = Requirement(
+            req_id=f"REQ-{uuid.uuid4().hex[:8].upper()}",
             title=analysis_result.get("function_points", [{}])[0].get("name", "未命名需求") if analysis_result.get("function_points") else "未命名需求",
             content=analysis_result.get("function_points", [{}])[0].get("description", "") if analysis_result.get("function_points") else "",
             function_points=function_points,
             business_rules=business_rules,
             exception_scenarios=analysis_result.get("exception_scenarios", []),
             input_fields=input_fields,
-            output_fields=analysis_result.get("output_fields", []),
+            output_fields=[
+                f if not isinstance(f, str) else OutputField(name=f, field_type="string")
+                for f in analysis_result.get("output_fields", [])
+            ],
             summary=summary,
             source=source,
             source_path=source_path

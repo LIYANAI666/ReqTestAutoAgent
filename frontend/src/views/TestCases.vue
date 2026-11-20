@@ -23,7 +23,7 @@ const isDeleting = ref(false)
 const tableRef = ref<any>(null)
 const currentPage = ref(1)
 const pageSize = ref(20)
-const totalCount = ref(0)
+const totalCount = computed(() => testCases.value.length)
 
 // 用例库数据：仅从后端API加载，不使用共享缓存
 const libraryCases = ref<TestCase[]>([])
@@ -113,7 +113,6 @@ const testCases = computed(() => {
 
 // 分页后的测试用例
 const paginatedCases = computed(() => {
-  totalCount.value = testCases.value.length
   const start = (currentPage.value - 1) * pageSize.value
   return testCases.value.slice(start, start + pageSize.value)
 })

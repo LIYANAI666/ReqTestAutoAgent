@@ -15,6 +15,11 @@ from utils.logger import get_logger
 from api.routes import requirement, bug, change, auth
 from api.routes import ui_test, comprehensive_testcases, testcases
 from api.routes import project, deep_analysis, verification
+from api.routes import workflow as linear_workflow
+from api.routes import mindmap_poc
+from api.routes import workflow_graph
+from api.routes import workflow_cases
+from api.routes import llm
 from orchestrator.api.routes import workflow
 
 logger = get_logger(__name__)
@@ -31,11 +36,12 @@ async def lifespan(app: FastAPI):
     logger.info("应用启动中...")
     
     try:
-        # 初始化数据库
+        # 初始化数据库：统一走 Alembic 迁移，不再使用 create_all
         from data import get_database
+        from data.schema import upgrade_database
         db = get_database()
-        db.create_all()
-        logger.info("数据库初始化成功")
+        upgrade_database(str(db.engine.url))
+        logger.info("数据库迁移检查完成")
         
         # 初始化向量存储
         from integrations.vector_store import init_default_collections
@@ -187,6 +193,11 @@ app.include_router(comprehensive_testcases.router, prefix="/api/v1")
 app.include_router(workflow.router, prefix="/api/v1")
 app.include_router(deep_analysis.router)
 app.include_router(verification.router, prefix="/api/v1")
+app.include_router(linear_workflow.router)
+app.include_router(mindmap_poc.router)
+app.include_router(workflow_graph.router)
+app.include_router(workflow_cases.router)
+app.include_router(llm.router, prefix="/api/v1")
 
 
 # 健康检查

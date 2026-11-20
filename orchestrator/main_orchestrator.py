@@ -122,12 +122,12 @@ class MainOrchestrator:
                     raise ValueError("需求解析失败")
                 
                 state.requirement = requirement
-                state.requirement_id = requirement.requirement_id
+                state.requirement_id = requirement.req_id
                 state.parsing_stage.complete({
                     "function_points_count": len(requirement.function_points),
                     "business_rules_count": len(requirement.business_rules)
                 })
-                logger.info(f"需求解析完成: {requirement.requirement_id}")
+                logger.info(f"需求解析完成: {requirement.req_id}")
             
             # ===== 阶段2: 用例生成 =====
             if self.config.enable_generation:

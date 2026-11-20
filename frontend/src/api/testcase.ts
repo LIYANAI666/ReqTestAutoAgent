@@ -1,6 +1,17 @@
 import { get, post, put, del } from '@/utils/http'
 import type { TestCase, TestSuite, TestRun, Stats, PageResponse } from '@/types'
 
+/** 用例库变更审计记录 */
+export interface TestCaseAudit {
+  id: number
+  test_id: string
+  action: string
+  user_id?: string | null
+  changed_by?: string | null
+  changed_at?: string | null
+  ip_address?: string | null
+}
+
 export const testcaseApi = {
   getList(params: { page?: number; size?: number; keyword?: string }): Promise<PageResponse<TestCase>> {
     return get('/testcases', { params })
@@ -43,11 +54,11 @@ export const testcaseApi = {
     return get('/testcases/library', { params })
   },
 
-  createLibrary(data: Partial<TestCase>): Promise<TestCase> {
+  createLibrary(data: Partial<TestCase> & { tags?: string[] }): Promise<TestCase> {
     return post('/testcases/library', data)
   },
 
-  updateLibrary(id: number, data: Partial<TestCase> & { version?: number }): Promise<TestCase> {
+  updateLibrary(id: number, data: Partial<TestCase> & { version?: number; tags?: string[] }): Promise<TestCase> {
     return put(`/testcases/library/${id}`, data)
   },
 
@@ -67,7 +78,9 @@ export const testcaseApi = {
     return post(`/testcases/library/${id}/restore`)
   },
 
-  batchCreateLibrary(data: TestCase[]): Promise<{ success: boolean; count: number }> {
+  batchCreateLibrary(
+    data: Array<Partial<TestCase> & { tags?: string[] }>
+  ): Promise<{ success: boolean; created_count: number; failed_count: number }> {
     return post('/testcases/library/batch', { cases: data })
   },
 
@@ -75,7 +88,10 @@ export const testcaseApi = {
     return del('/testcases/library/batch/delete', { data: { ids } })
   },
 
-  getHistory(id: number): Promise<{ test_id: string; audits: any[] }> {
+  /**
+   * 变更历史：后端直接返回数组（按时间倒序）
+   */
+  getHistory(id: number): Promise<TestCaseAudit[]> {
     return get(`/testcases/library/${id}/history`)
   },
 

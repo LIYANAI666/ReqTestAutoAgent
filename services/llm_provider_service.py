@@ -1,0 +1,309 @@
+"""
+AI 模型配置服务
+- API Key 使用 Fernet 加密后入库，接口只返回掩码
+- 连接测试使用各提供商兼容的 /chat/completions 最小请求
+"""
+import base64
+import hashlib
+import time
+import uuid
+from datetime import datetime
+from typing import Any, Dict, List, Optional
+
+import requests
+from cryptography.fernet import Fernet, InvalidToken
+
+from config.settings import settings
+
+# 提供商预设（前端左侧列表使用，仅代表可配置类型，不代表已连接）
+PROVIDER_PRESETS: List[Dict[str, Any]] = [
+    {
+        "provider": "openai",
+        "name": "OpenAI",
+        "base_url": "https://api.openai.com/v1",
+        "default_model": "gpt-4o-mini",
+        "status": "available",
+    },
+    {
+        "provider": "gemini",
+        "name": "Google Gemini",
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "default_model": "gemini-2.0-flash",
+        "status": "available",
+    },
+    {
+        "provider": "qwen",
+        "name": "通义千问",
+        "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "default_model": "qwen-plus",
+        "status": "available",
+    },
+    {
+        "provider": "doubao",
+        "name": "豆包（火山方舟）",
+        "base_url": "https://ark.cn-beijing.volces.com/api/v3",
+        "default_model": "doubao-pro-32k",
+        "status": "available",
+    },
+    {
+        "provider": "custom",
+        "name": "自定义 OpenAI 兼容服务",
+        "base_url": "",
+        "default_model": "",
+        "status": "available",
+    },
+    {
+        "provider": "ollama",
+        "name": "Ollama 本地模型",
+        "base_url": "http://localhost:11434/v1",
+        "default_model": "",
+        "status": "planned",
+    },
+]
+
+
+def _preset(provider: str) -> Optional[Dict[str, Any]]:
+    for item in PROVIDER_PRESETS:
+        if item["provider"] == provider:
+            return item
+    return None
+
+
+class LLMProviderService:
+    """模型配置的增删改查与连接测试"""
+
+    def __init__(self) -> None:
+        digest = hashlib.sha256(settings.SECRET_KEY.encode("utf-8")).digest()
+        self._fernet = Fernet(base64.urlsafe_b64encode(digest))
+
+    # ---------- 密钥处理 ----------
+    def encrypt_key(self, api_key: str) -> str:
+        return self._fernet.encrypt(api_key.encode("utf-8")).decode("utf-8")
+
+    def decrypt_key(self, cipher_text: Optional[str]) -> str:
+        if not cipher_text:
+            return ""
+        try:
+            return self._fernet.decrypt(cipher_text.encode("utf-8")).decode("utf-8")
+        except (InvalidToken, ValueError):
+            return ""
+
+    @staticmethod
+    def mask_key(api_key: str) -> str:
+        key = (api_key or "").strip()
+        if not key:
+            return ""
+        if len(key) <= 8:
+            return "****"
+        return f"{key[:4]}****{key[-4:]}"
+
+    # ---------- 查询 ----------
+    def list_configs(self, user_id: str) -> List[Dict[str, Any]]:
+        from data import session_scope
+        from data.entities.llm_provider_entity import LLMProviderConfigEntity
+
+        with session_scope() as session:
+            rows = (
+                session.query(LLMProviderConfigEntity)
+                .filter(LLMProviderConfigEntity.user_id == user_id)
+                .order_by(
+                    LLMProviderConfigEntity.is_default.desc(),
+                    LLMProviderConfigEntity.created_at.asc(),
+                )
+                .all()
+            )
+            return [row.to_dict() for row in rows]
+
+    def get_config(self, config_id: str, user_id: str) -> Optional[Dict[str, Any]]:
+        from data import session_scope
+        from data.entities.llm_provider_entity import LLMProviderConfigEntity
+
+        with session_scope() as session:
+            row = (
+                session.query(LLMProviderConfigEntity)
+                .filter_by(id=config_id, user_id=user_id)
+                .first()
+            )
+            return row.to_dict() if row else None
+
+    # ---------- 写入 ----------
+    def create_config(self, user_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+        from data import session_scope
+        from data.entities.llm_provider_entity import LLMProviderConfigEntity
+
+        provider = payload.get("provider") or "custom"
+        api_key = (payload.get("api_key") or "").strip()
+        if not api_key:
+            raise ValueError("API Key 不能为空")
+
+        with session_scope() as session:
+            if payload.get("is_default"):
+                self._clear_default(session, user_id)
+
+            entity = LLMProviderConfigEntity(
+                id=str(uuid.uuid4()),
+                user_id=user_id,
+                name=payload.get("name") or provider,
+                provider=provider,
+                base_url=payload.get("base_url") or (_preset(provider) or {}).get("base_url", ""),
+                model_name=payload.get("model_name") or "",
+                api_key_encrypted=self.encrypt_key(api_key),
+                key_mask=self.mask_key(api_key),
+                is_enabled=bool(payload.get("is_enabled", True)),
+                is_default=bool(payload.get("is_default", False)),
+                last_test_status="untested",
+                created_at=datetime.now(),
+                updated_at=datetime.now(),
+            )
+            session.add(entity)
+            session.flush()
+            return entity.to_dict()
+
+    def update_config(self, config_id: str, user_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+        from data import session_scope
+        from data.entities.llm_provider_entity import LLMProviderConfigEntity
+
+        with session_scope() as session:
+            entity = (
+                session.query(LLMProviderConfigEntity)
+                .filter_by(id=config_id, user_id=user_id)
+                .first()
+            )
+            if not entity:
+                raise LookupError("配置不存在")
+
+            if payload.get("is_default"):
+                self._clear_default(session, user_id, exclude_id=config_id)
+
+            if payload.get("name") is not None:
+                entity.name = payload["name"]
+            if payload.get("provider") is not None:
+                entity.provider = payload["provider"]
+            if payload.get("base_url") is not None:
+                entity.base_url = payload["base_url"]
+            if payload.get("model_name") is not None:
+                entity.model_name = payload["model_name"]
+            if payload.get("is_enabled") is not None:
+                entity.is_enabled = bool(payload["is_enabled"])
+            if payload.get("is_default") is not None:
+                entity.is_default = bool(payload["is_default"])
+
+            # 空 API Key 表示保留原密钥
+            api_key = (payload.get("api_key") or "").strip()
+            if api_key:
+                entity.api_key_encrypted = self.encrypt_key(api_key)
+                entity.key_mask = self.mask_key(api_key)
+
+            entity.updated_at = datetime.now()
+            session.flush()
+            return entity.to_dict()
+
+    def delete_config(self, config_id: str, user_id: str) -> None:
+        from data import session_scope
+        from data.entities.llm_provider_entity import LLMProviderConfigEntity
+
+        with session_scope() as session:
+            entity = (
+                session.query(LLMProviderConfigEntity)
+                .filter_by(id=config_id, user_id=user_id)
+                .first()
+            )
+            if not entity:
+                raise LookupError("配置不存在")
+            session.delete(entity)
+
+    @staticmethod
+    def _clear_default(session, user_id: str, exclude_id: Optional[str] = None) -> None:
+        from data.entities.llm_provider_entity import LLMProviderConfigEntity
+
+        query = session.query(LLMProviderConfigEntity).filter_by(user_id=user_id, is_default=True)
+        if exclude_id:
+            query = query.filter(LLMProviderConfigEntity.id != exclude_id)
+        for row in query.all():
+            row.is_default = False
+
+    # ---------- 连接测试 ----------
+    def test_connection(self, config_id: str, user_id: str) -> Dict[str, Any]:
+        from data import session_scope
+        from data.entities.llm_provider_entity import LLMProviderConfigEntity
+
+        with session_scope() as session:
+            entity = (
+                session.query(LLMProviderConfigEntity)
+                .filter_by(id=config_id, user_id=user_id)
+                .first()
+            )
+            if not entity:
+                raise LookupError("配置不存在")
+
+            api_key = self.decrypt_key(entity.api_key_encrypted)
+            base_url = (entity.base_url or "").rstrip("/")
+            model_name = entity.model_name
+
+            if not api_key:
+                result = {
+                    "status": "failed",
+                    "message": "未保存有效的 API Key",
+                    "latency_ms": None,
+                }
+            elif not base_url or not model_name:
+                result = {
+                    "status": "failed",
+                    "message": "请先填写 Base URL 与模型名称",
+                    "latency_ms": None,
+                }
+            else:
+                result = self._probe(base_url, api_key, model_name)
+
+            entity.last_test_status = result["status"]
+            entity.last_test_message = result["message"]
+            entity.last_test_latency_ms = result.get("latency_ms")
+            entity.last_tested_at = datetime.now()
+            entity.updated_at = datetime.now()
+            session.flush()
+
+            result["tested_at"] = entity.last_tested_at.isoformat()
+            return result
+
+    @staticmethod
+    def _probe(base_url: str, api_key: str, model_name: str) -> Dict[str, Any]:
+        url = f"{base_url}/chat/completions"
+        payload = {
+            "model": model_name,
+            "messages": [{"role": "user", "content": "ping"}],
+            "max_tokens": 1,
+            "stream": False,
+        }
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+
+        started = time.perf_counter()
+        try:
+            response = requests.post(url, json=payload, headers=headers, timeout=20)
+            latency = int((time.perf_counter() - started) * 1000)
+        except requests.Timeout:
+            return {"status": "failed", "message": "请求超时（20s）", "latency_ms": None}
+        except requests.RequestException as exc:
+            return {"status": "failed", "message": f"网络请求失败：{exc}", "latency_ms": None}
+
+        if response.status_code < 400:
+            return {"status": "success", "message": "连接成功", "latency_ms": latency}
+
+        body = (response.text or "")[:300]
+        return {
+            "status": "failed",
+            "message": f"HTTP {response.status_code}：{body}",
+            "latency_ms": latency,
+        }
+
+
+_service: Optional[LLMProviderService] = None
+
+
+def get_llm_provider_service() -> LLMProviderService:
+    global _service
+    if _service is None:
+        _service = LLMProviderService()
+    return _service

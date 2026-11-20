@@ -7,25 +7,34 @@
     "dev": "vite",
     "build": "vue-tsc && vite build",
     "preview": "vite preview",
-    "lint": "eslint . --ext .vue,.js,.jsx,.cjs,.mjs,.ts,.tsx,.cts,.mts --fix --ignore-path .gitignore",
-    "typecheck": "vue-tsc --noEmit"
+    "lint": "eslint . --fix",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
-    "vue": "^3.5.0",
-    "vue-router": "^4.4.0",
-    "pinia": "^2.2.0",
     "axios": "^1.7.0",
     "element-plus": "^2.8.0",
-    "vue-json-viewer": "^3.0.4"
+    "pinia": "^2.2.0",
+    "simple-mind-map": "^0.14.0-fix.3",
+    "vue": "^3.5.0",
+    "vue-json-viewer": "^3.0.4",
+    "vue-router": "^4.4.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@vitejs/plugin-vue": "^5.1.0",
-    "@vue/eslint-config-typescript": "^13.0.0",
+    "@vue/test-utils": "^2.6.0",
     "eslint": "^9.0.0",
     "eslint-plugin-vue": "^9.28.0",
+    "jsdom": "^25.0.1",
     "typescript": "^5.6.0",
+    "typescript-eslint": "^8.73.0",
+    "unplugin-auto-import": "^0.18.6",
+    "unplugin-element-plus": "^0.8.0",
+    "unplugin-vue-components": "^0.27.5",
     "vite": "^6.0.0",
+    "vitest": "^2.1.9",
     "vue-tsc": "^2.1.0"
   }
 }

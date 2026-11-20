@@ -1,10 +1,17 @@
 <script setup lang="ts">
-import { icons } from '@/icons'
+/**
+ * 统一错误态（保留原有 props / emit 契约，供既有页面继续使用）。
+ */
+import { WarningFilled } from '@element-plus/icons-vue'
+import { t } from '@/i18n'
 
-defineProps<{
-  message?: string
-  showRetry?: boolean
-}>()
+withDefaults(
+  defineProps<{
+    message?: string
+    showRetry?: boolean
+  }>(),
+  { message: '', showRetry: false }
+)
 
 const emit = defineEmits<{
   retry: []
@@ -14,14 +21,13 @@ const emit = defineEmits<{
 <template>
   <div class="error-state">
     <div class="error-icon-wrapper">
-      <component :is="icons.AlertTriangleIcon" class="error-icon" />
+      <el-icon class="error-icon"><WarningFilled /></el-icon>
     </div>
-    <h3 class="error-title">加载失败</h3>
-    <p class="error-message">{{ message || '数据加载失败，请检查网络连接后重试' }}</p>
-    <button v-if="showRetry" class="retry-btn" @click="emit('retry')">
-      <component :is="icons.RefreshIcon" class="w-4 h-4" />
-      重新加载
-    </button>
+    <p class="error-title">{{ t('common.error') }}</p>
+    <p class="error-message">{{ message || t('common.error') }}</p>
+    <el-button v-if="showRetry" type="primary" plain size="small" @click="emit('retry')">
+      {{ t('common.retry') }}
+    </el-button>
   </div>
 </template>
 
@@ -31,59 +37,38 @@ const emit = defineEmits<{
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 60px 20px;
+  padding: 52px 20px;
   text-align: center;
 }
 
 .error-icon-wrapper {
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  background: rgba(239, 68, 68, 0.1);
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 20px;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 14px;
+  border-radius: var(--rt-radius-lg);
+  background: var(--rt-danger-soft);
 }
 
 .error-icon {
-  width: 36px;
-  height: 36px;
-  color: #ef4444;
+  font-size: 26px;
+  color: var(--rt-danger);
 }
 
 .error-title {
-  font-size: 18px;
+  margin: 0 0 6px;
+  font-size: 14px;
   font-weight: 600;
-  color: #1e293b;
-  margin: 0 0 8px 0;
+  color: var(--rt-text);
 }
 
 .error-message {
-  font-size: 14px;
-  color: #64748b;
-  margin: 0 0 24px 0;
-  max-width: 360px;
-  line-height: 1.5;
-}
-
-.retry-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 24px;
-  background: linear-gradient(135deg, #6366f1, #8b5cf6);
-  border: none;
-  border-radius: 10px;
-  color: white;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.retry-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+  margin: 0 0 16px;
+  max-width: 420px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--rt-text-2);
 }
 </style>

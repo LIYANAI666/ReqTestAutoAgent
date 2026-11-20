@@ -135,10 +135,10 @@ const handleSubmit = async () => {
           <el-input v-model="form.title" />
         </el-form-item>
         <el-form-item label="需求描述">
-          <el-textarea v-model="form.description" rows="2" />
+          <el-input type="textarea" v-model="form.description" rows="2" />
         </el-form-item>
         <el-form-item label="PRD内容">
-          <el-textarea v-model="form.prd_content" rows="4" />
+          <el-input type="textarea" v-model="form.prd_content" rows="4" />
         </el-form-item>
       </el-form>
       <template #footer>

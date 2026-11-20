@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .base import (
     BaseDocument, IDMixin, TimestampMixin,
     RequirementStatus, Priority, FileType,
-    FunctionPoint, RequirementChange
+    FunctionPoint, RequirementChange, InputField, OutputField
 )
 
 
@@ -53,6 +53,14 @@ class Requirement(RequirementBase, IDMixin, TimestampMixin):
     exception_scenarios: List[str] = Field(
         default_factory=list,
         description="异常场景列表"
+    )
+    input_fields: List[InputField] = Field(
+        default_factory=list,
+        description="解析出的输入字段"
+    )
+    output_fields: List[OutputField] = Field(
+        default_factory=list,
+        description="解析出的输出字段"
     )
     
     # 向量信息

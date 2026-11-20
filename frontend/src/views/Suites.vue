@@ -107,7 +107,7 @@ const handleSubmit = async () => {
           <el-input v-model="form.name" />
         </el-form-item>
         <el-form-item label="描述">
-          <el-textarea v-model="form.description" rows="3" />
+          <el-input type="textarea" v-model="form.description" rows="3" />
         </el-form-item>
         <el-form-item label="状态">
           <el-select v-model="form.status">

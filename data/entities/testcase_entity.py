@@ -378,7 +378,8 @@ class TestCaseDraftEntity(Base):
     updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
 
     __table_args__ = (
-        Index('ix_test_case_drafts_user_id', 'user_id'),
+        # user_id 列已声明 index=True，会自动生成 ix_test_case_drafts_user_id，
+        # 此处不可重复声明，否则 CREATE INDEX 执行两次并报 already exists
         Index('ix_test_case_drafts_test_id', 'test_id'),
         Index('ix_test_case_drafts_status', 'status'),
     )

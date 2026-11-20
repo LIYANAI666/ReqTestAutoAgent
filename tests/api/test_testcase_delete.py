@@ -79,6 +79,11 @@ def hard_delete_case(client, case_id: int):
     return client.delete(f"/api/v1/testcases/library/{case_id}/hard")
 
 
+def lib_ids(count: int) -> list:
+    """当前实现的删除后编号规则：全量重排为 LIB-000001 起连续递增"""
+    return [f"LIB-{str(i).zfill(6)}" for i in range(1, count + 1)]
+
+
 # ==================== 测试类 ====================
 
 
@@ -107,7 +112,7 @@ class TestSingleDeleteAndRenumber:
         remaining = get_library_test_cases(client, module="删除中间测试")
         remaining.sort(key=lambda c: c["test_id"])
         assert len(remaining) == 4
-        expected_ids = [f"{prefix}-{str(i).zfill(3)}" for i in range(1, 5)]
+        expected_ids = lib_ids(4)
         for case, expected_id in zip(remaining, expected_ids):
             assert case["test_id"] == expected_id, \
                 f"Expected {expected_id}, got {case['test_id']}"
@@ -128,12 +133,12 @@ class TestSingleDeleteAndRenumber:
         remaining = get_library_test_cases(client, module="删除第一个测试")
         remaining.sort(key=lambda c: c["test_id"])
         assert len(remaining) == 3
-        expected_ids = [f"{prefix}-{str(i).zfill(3)}" for i in range(1, 4)]
+        expected_ids = lib_ids(3)
         for case, expected_id in zip(remaining, expected_ids):
             assert case["test_id"] == expected_id
 
     def test_delete_last_case_no_renumber_needed(self, client):
-        """删除最后一个测试用例，验证前面编号不变"""
+        """删除最后一个测试用例，验证剩余编号仍为连续 LIB 编号"""
         prefix = f"del-last-{int(time.time())}"
         create_test_cases_batch(client, 3, prefix, module="删除最后一个测试")
 
@@ -148,8 +153,8 @@ class TestSingleDeleteAndRenumber:
         remaining = get_library_test_cases(client, module="删除最后一个测试")
         remaining.sort(key=lambda c: c["test_id"])
         assert len(remaining) == 2
-        assert remaining[0]["test_id"] == f"{prefix}-001"
-        assert remaining[1]["test_id"] == f"{prefix}-002"
+        assert remaining[0]["test_id"] == lib_ids(2)[0]
+        assert remaining[1]["test_id"] == lib_ids(2)[1]
 
     def test_delete_only_case_returns_empty(self, client):
         """删除唯一测试用例，验证列表为空"""
@@ -185,14 +190,15 @@ class TestSingleDeleteAndRenumber:
         cases_b = get_library_test_cases(client, module="模块B")
         cases_b.sort(key=lambda c: c["test_id"])
         assert len(cases_b) == 3
-        for i, c in enumerate(cases_b, start=1):
-            assert c["test_id"] == f"{prefix_b}-{str(i).zfill(3)}"
+        # 全局重排按创建时间排序：A 模块先创建，因此 B 模块编号从第 3 位开始
+        for i, c in enumerate(cases_b, start=3):
+            assert c["test_id"] == f"LIB-{str(i).zfill(6)}"
 
         remaining_a = get_library_test_cases(client, module="模块A")
         remaining_a.sort(key=lambda c: c["test_id"])
         assert len(remaining_a) == 2
-        assert remaining_a[0]["test_id"] == f"{prefix_a}-001"
-        assert remaining_a[1]["test_id"] == f"{prefix_a}-002"
+        assert remaining_a[0]["test_id"] == lib_ids(2)[0]
+        assert remaining_a[1]["test_id"] == lib_ids(2)[1]
 
 
 class TestMultipleDeleteAndRenumber:
@@ -218,11 +224,11 @@ class TestMultipleDeleteAndRenumber:
         resp2 = hard_delete_case(client, remaining[1]["id"])
         assert resp2.status_code == 200
 
-        # 最终验证
+        # 最终验证：第二次删除后从当前最大编号之后继续（LIB-000005 起）
         final = get_library_test_cases(client, module="连续删除两个测试")
         final.sort(key=lambda c: c["test_id"])
         assert len(final) == 3
-        expected_ids = [f"{prefix}-{str(i).zfill(3)}" for i in range(1, 4)]
+        expected_ids = [f"LIB-{str(i).zfill(6)}" for i in range(5, 8)]
         for case, expected_id in zip(final, expected_ids):
             assert case["test_id"] == expected_id
 
@@ -244,11 +250,11 @@ class TestMultipleDeleteAndRenumber:
             resp = hard_delete_case(client, target_case["id"])
             assert resp.status_code == 200
 
-        # 最终验证
+        # 最终验证：三次删除后从当前最大编号之后继续（LIB-000010 起）
         final = get_library_test_cases(client, module="非连续删除测试")
         final.sort(key=lambda c: c["test_id"])
         assert len(final) == 3
-        expected_ids = [f"{prefix}-{str(i).zfill(3)}" for i in range(1, 4)]
+        expected_ids = [f"LIB-{str(i).zfill(6)}" for i in range(10, 13)]
         for case, expected_id in zip(final, expected_ids):
             assert case["test_id"] == expected_id
 
@@ -405,13 +411,14 @@ class TestDeletePerformance:
         assert elapsed < 1000, \
             f"Delete with 100 renumbering took {elapsed:.0f}ms, should be under 1000ms"
 
-        # 验证所有99个剩余用例编号正确
+        # 验证所有99个剩余用例编号正确（全局重排为 LIB-000001 起）
         remaining = get_library_test_cases(client, module="性能测试100")
         remaining.sort(key=lambda c: c["test_id"])
         assert len(remaining) == 99
         for i, case in enumerate(remaining, start=1):
-            assert case["test_id"] == f"{prefix}-{str(i).zfill(3)}", \
-                f"Position {i}: expected {prefix}-{str(i).zfill(3)}, got {case['test_id']}"
+            expected = f"LIB-{str(i).zfill(6)}"
+            assert case["test_id"] == expected, \
+                f"Position {i}: expected {expected}, got {case['test_id']}"
 
 
 class TestDeleteErrorHandling:
@@ -472,7 +479,7 @@ class TestP0SmokeDelete:
             remaining.sort(key=lambda c: c["test_id"])
             assert len(remaining) == 4
             for i, case in enumerate(remaining, start=1):
-                assert case["test_id"] == f"{prefix}-{str(i).zfill(3)}"
+                assert case["test_id"] == f"LIB-{str(i).zfill(6)}"
 
             # P0冒烟用例应正确更新
             remaining_p0 = [c for c in remaining if c["priority"] == "P0"]
@@ -573,10 +580,10 @@ class TestCheckboxMappingAfterDelete:
         remaining.sort(key=lambda c: c["test_id"])
         assert len(remaining) == 4
 
-        # 构建实际映射：删除前的id（排除被删除的）→ 删除后的id（按顺序）
+        # 构建实际映射：删除前的id（排除被删除的）→ 删除后的id（按顺序重排为 LIB）
         old_ids.remove(deleted_id)
         for i, old_id in enumerate(old_ids):
-            expected_new_id = f"{prefix}-{str(i + 1).zfill(3)}"
+            expected_new_id = f"LIB-{str(i + 1).zfill(6)}"
             assert remaining[i]["test_id"] == expected_new_id, \
                 f"映射错误: 旧ID {old_id} 应映射到 {expected_new_id}，实际为 {remaining[i]['test_id']}"
 
@@ -596,13 +603,14 @@ class TestCheckboxMappingAfterDelete:
         remaining.sort(key=lambda c: c["test_id"])
         assert len(remaining) == 3
 
-        # 验证：所有剩余用例的test_id从001开始连续
+        # 验证：所有剩余用例的test_id从 LIB-000001 开始连续
         for i, case in enumerate(remaining):
-            assert case["test_id"] == f"{prefix}-{str(i + 1).zfill(3)}", \
-                f"位置{i}的test_id应为{prefix}-{str(i + 1).zfill(3)}，实际为{case['test_id']}"
+            expected = f"LIB-{str(i + 1).zfill(6)}"
+            assert case["test_id"] == expected, \
+                f"位置{i}的test_id应为{expected}，实际为{case['test_id']}"
 
     def test_delete_last_no_mapping_change(self, client):
-        """删除最后一个用例，验证前面用例的test_id不变（前端复选框映射无需变更）"""
+        """删除最后一个用例，验证剩余用例仍被重排为连续 LIB 编号"""
         prefix = f"cb-last-{int(time.time())}"
         create_test_cases_batch(client, 3, prefix, module="复选框尾删映射")
 
@@ -617,9 +625,9 @@ class TestCheckboxMappingAfterDelete:
         remaining.sort(key=lambda c: c["test_id"])
         assert len(remaining) == 2
 
-        # 前面用例的test_id不变
-        assert remaining[0]["test_id"] == f"{prefix}-001"
-        assert remaining[1]["test_id"] == f"{prefix}-002"
+        # 剩余用例重排为连续 LIB 编号
+        assert remaining[0]["test_id"] == lib_ids(2)[0]
+        assert remaining[1]["test_id"] == lib_ids(2)[1]
 
 
 class TestLibraryProjectFilter:

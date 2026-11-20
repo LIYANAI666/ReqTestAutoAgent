@@ -44,6 +44,10 @@ async def execute_full_workflow(
     Returns:
         工作流执行结果
     """
+    # 需求文本与文件路径至少提供一个，否则直接拒绝，避免空流程被当作成功
+    if not requirement_text and not file_path:
+        raise HTTPException(status_code=400, detail="requirement_text 与 file_path 不能同时为空")
+
     try:
         orchestrator = get_orchestrator()
         

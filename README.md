@@ -1,255 +1,56 @@
-# 需求驱动的测试用例智能生成Agent
+# ReqTestAutoAgent V2 重构文档包
 
-> 基于AI的测试用例自动生成系统，解决80%的手动重复劳动
+本目录包含将初版 ReqTestAutoAgent 升级为需求驱动智能测试设计平台的设计资料。
 
-## 项目简介
+## 文件说明
 
-ReqTestAutoAgent是一个企业级的测试用例智能生成系统，通过AI技术理解需求文档，自动生成符合测试设计方法的测试用例，并关联历史BUG补充异常场景。
+- `docs/REQTESTAUTOAGENT_V2_ARCHITECTURE.md`：产品流程、目标架构、Agent 工作流、数据模型、动态测试用例规划、API、阶段计划和验收标准。
+- `docs/SIMPLE_MIND_MAP_INTEGRATION.md`：wanglin2/simple-mind-map 项目定位、结构、API、数据持久化方式及 Vue 3 集成方案。
+- `docs/CODEX_REFACTOR_PROMPT.md`：交给 Codex 的分阶段代码审计和重构执行提示词。
+- `docs/TREA_DEEPSEEK_V4_1_FLASH_PROMPT.md`：适配 Trea + DeepSeek-V4.1-Flash 的项目修改总提示词。
 
-### 核心功能
+## 当前实施状态（2026-11-14）
 
-- 📄 **需求文档解析**：支持PDF、Word、Markdown格式的需求文档
-- 🤖 **智能用例生成**：基于等价类、边界值、场景法等测试设计方法
-- 🔍 **BUG关联分析**：利用FAISS向量检索关联历史BUG
-- 🔄 **变更检测**：自动检测需求变更，标记需更新的用例
-- 🚀 **自动化同步**：通过GitActions同步到测试平台
-- 🔐 **用户认证**：完整的用户登录、权限管理系统
-- 💾 **数据持久化**：MySQL数据库 + Redis缓存
+V2 重构的 P0–P5 阶段已完成，以下为与代码一致的现状：
 
-## 技术栈
+| 阶段 | 状态 | 关键落地 |
+|---|---|---|
+| P0 审计 | 已完成 | `docs/CODEBASE_AUDIT.md`、`docs/REFACTOR_GAP_ANALYSIS.md` |
+| P1 测试基线 | 已完成 | 测试可全量执行；修复 user_id 缺失、枚举/字段契约等真实缺陷 |
+| P1-5 追溯数据契约 | 已完成 | `mindmap_versions` 表、4 个追溯字段、幂等迁移脚本 |
+| P2 脑图 PoC | 已完成 | simple-mind-map 0.14.0-fix.3（MIT），`/mindmap-poc` |
+| P3 LangGraph 工作流 | 已完成 | `orchestrator/graph/`、`/api/v1/workflow/graph/*`、SQLite checkpointer |
+| P4 规划与生成 | 已完成 | `services/test_planning_service.py`、分批生成、6 项校验、用例 CRUD |
+| P5 Alembic 基座 | 已完成 | `migrations/env.py` 对齐真实 ORM，基线迁移，全新库与 ORM 结构一致 |
 
-### 后端 (Backend)
-| 技术 | 说明 |
-|------|------|
-| FastAPI | 异步高性能Web框架 |
-| SQLite | 关系数据库（WAL模式） |
-| SQLAlchemy | ORM框架 |
-| Redis | 缓存服务（可选） |
-| LangChain | LLM应用框架 |
-| FAISS | 向量数据库 |
+验证基线：后端 `pytest` **148 passed / 3 skipped**（Python 3.10.11，`.venv310`），前端 `vue-tsc` + `vite build` 通过。
 
-### 前端 (Frontend)
-| 技术 | 说明 |
-|------|------|
-| Vue 3 | 渐进式JavaScript框架 |
-| TypeScript | 类型安全 |
-| Element Plus | UI组件库 |
-| Pinia | 状态管理 |
-| Vite | 构建工具 |
+新增页面：`/mindmap-review`（需求转用例）、`/workflow-cases`（AI 生成用例）。
 
-### AI Agent
-| 技术 | 说明 |
-|------|------|
-| LangChain | Agent框架 |
-| OpenAI | 大语言模型 |
-| FAISS | 语义搜索 |
+尚未完成：真实 `LLM_API_KEY` 未配置，模型链路未联调；生产容器未同步本轮代码。
 
-## 项目结构
+启动方式已改为「迁移先行」：应用启动时通过 `data/schema.py` 执行 `alembic upgrade head`，不再使用 `create_all()`。
 
-```
-ReqTestAutoAgent/
-│
-├── 📁 frontend/              # 前端应用 (Vue 3 + TypeScript)
-│   ├── src/
-│   │   ├── views/           # 页面组件
-│   │   ├── api/             # API调用
-│   │   ├── stores/          # 状态管理
-│   │   └── router/          # 路由配置
-│   └── package.json
-│
-├── 📁 api/                   # 后端API (FastAPI)
-│   ├── routes/              # API路由
-│   ├── main.py              # 应用入口
-│   └── models.py            # 请求/响应模型
-│
-├── 📁 services/              # 业务服务层
-│   ├── auth_service.py      # 认证服务
-│   ├── requirement_service.py
-│   └── testcase_service.py
-│
-├── 📁 data/                  # 数据访问层
-│   ├── entities/            # 数据库实体
-│   └── repositories/        # 数据仓库
-│
-├── 📁 agents/                # AI Agent模块
-│   ├── requirement/         # 需求解析Agent
-│   ├── testcase/            # 测试生成Agent
-│   ├── bug/                 # Bug分析Agent
-│   └── orchestrator/        # Agent编排器
-│
-├── 📁 integrations/          # 外部集成
-│   ├── llm/                 # LLM集成
-│   └── vector_store/        # 向量存储
-│
-├── 📁 config/                # 配置管理
-├── 📁 utils/                 # 工具函数
-├── 📁 tests/                 # 测试代码
-├── 📁 scripts/               # 工具脚本
-└── 📁 docs/                  # 项目文档
-```
+## 开发环境与测试命令（2026-11-20）
 
-> 📖 详细结构说明请查看 [PROJECT_STRUCTURE.md](./PROJECT_STRUCTURE.md)
+- 后端：`.venv310`（Python 3.10.11），`pytest` 基线 **190 passed / 3 skipped**，覆盖率 45%。
+- 前端：`npm run typecheck`、`npm run lint`（ESLint 9 扁平配置）、`npm run test`（Vitest + jsdom，28 条）、`npm run build`。
+- 一键回归：`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify_all.ps1`，依次执行 pytest → typecheck → vitest → build → UI 冒烟。
+- UI 冒烟：`tools\e2e\run_ui_smoke.ps1`（自动起停前后端，11 个页面截图与断言），依赖 `.venv310` 中的 `playwright==1.40.0` 与 Chromium。
+- 环境变更：`playwright 1.40.0` 固定 `greenlet==3.0.1`，会覆盖原有 3.5.6，仅影响开发环境，已回归通过。
+- 前端依赖：ESLint 9 扁平配置使用 `typescript-eslint` + `eslint-plugin-vue`；Element Plus 通过 `unplugin-vue-components` + `unplugin-element-plus` 按需引入（样式仍加载全量 `index.css`），构建产物已拆分，无 900kB 单包。
 
-## 快速开始
+## 推荐使用方式
 
-### 环境要求
+1. 将 `docs/` 目录放入现有项目根目录。
+2. 先让 Codex/Trea 只做代码审计，生成 `CODEBASE_AUDIT.md` 和 `REFACTOR_GAP_ANALYSIS.md`。
+3. 人工确认数据库、依赖、接口兼容和阶段计划。
+4. 先完成 simple-mind-map 的 Vue 3 PoC。
+5. 再做思维导图领域模型、版本保存和 LangGraph 人工审核工作流。
+6. 最后实现测试规划、分批用例生成和质量校验。
 
-- Python 3.10+
-- Node.js 18+
-- MySQL 8.0+
-- Redis 6.0+ (可选)
+> 上述步骤为立项时的计划顺序，实际执行结果见上表。
 
-### 安装步骤
+## 重要说明
 
-1. 克隆项目
-```bash
-git clone https://github.com/LIYANAI666/ReqTestAutoAgent.git
-cd ReqTestAutoAgent
-```
-
-2. 安装后端依赖
-```bash
-python -m venv venv
-# Windows
-venv\Scripts\activate
-# Linux/Mac
-source venv/bin/activate
-
-pip install -r requirements.txt
-```
-
-3. 安装前端依赖
-```bash
-cd frontend
-npm install
-cd ..
-```
-
-4. 配置环境变量
-```bash
-cp .env.example .env
-# 编辑.env文件，配置数据库和Redis连接
-```
-
-5. 初始化数据库
-```bash
-python scripts/init_users.py
-```
-
-### 启动服务
-
-#### 启动后端
-```bash
-uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
-```
-
-#### 启动前端
-```bash
-cd frontend
-npm run dev
-```
-
-### 访问地址
-
-| 服务 | 地址 |
-|------|------|
-| 生产环境 | http://223.4.179.237:8080 |
-| 本地前端 | http://localhost:5173 |
-| API文档 | http://localhost:8000/docs |
-| 生产API文档 | http://223.4.179.237:8080/docs |
-
-### 默认测试账号
-
-| 用户名 | 密码 | 角色 |
-|--------|------|------|
-| admin | admin123 | 管理员 |
-| test | test123 | 测试用户 |
-| testverifier | Verify@12345 | 测试验证员 |
-| testuser_alpha | Test@123456 | Alpha测试员 |
-
-## 开发指南
-
-### 后端开发
-```bash
-# 查看 API 文档
-open http://localhost:8000/docs
-
-# 运行测试
-pytest tests/
-```
-
-### 前端开发
-```bash
-cd frontend
-npm run dev      # 开发模式
-npm run build    # 构建生产版本
-```
-
-### Agent开发
-```python
-from agents.requirement.requirement_parser_agent import RequirementParserAgent
-from agents.test_generator import TestGenerator
-
-# 解析需求文档
-parser = RequirementParser()
-requirement = parser.parse("data/requirements/raw/user_login.pdf")
-
-# 生成测试用例
-generator = TestGenerator()
-test_cases = generator.generate(
-    requirement=requirement,
-    test_methods=["等价类", "边界值"]
-)
-
-# 保存测试用例
-for tc in test_cases:
-    print(f"用例ID: {tc.test_id}")
-    print(f"标题: {tc.title}")
-    print(f"步骤: {tc.steps}")
-```
-
-## API文档
-
-启动服务后访问：http://localhost:8000/docs
-
-### 主要接口
-
-- `POST /api/v1/requirements/parse` - 解析需求文档
-- `POST /api/v1/testcases/generate` - 生成测试用例
-- `GET /api/v1/testcases/{test_id}` - 获取测试用例
-- `POST /api/v1/bugs/search` - 搜索相似BUG
-
-## 测试
-
-```bash
-# 运行所有测试
-pytest
-
-# 运行单元测试
-pytest tests/unit/
-
-# 运行集成测试
-pytest tests/integration/
-
-# 生成覆盖率报告
-pytest --cov=. --cov-report=html
-```
-
-## 贡献指南
-
-欢迎提交Issue和Pull Request！
-
-## 许可证
-
-MIT License
-
-## 联系方式
-
-- 项目地址：https://github.com/LIYANAI666/ReqTestAutoAgent
-- 问题反馈：https://github.com/LIYANAI666/ReqTestAutoAgent/issues
-
-## 更新日志
-
-### v1.0.0 (2026-06-08)
-- 初始版本发布
-- 实现需求解析、用例生成、BUG关联核心功能
+这些文档是基于用户提供的初版 README 和讨论形成的目标设计，并非对完整源码的审计结论。执行代码修改前必须检查真实仓库。任何与现有代码冲突的内容都要先记录差异，不能盲目覆盖。

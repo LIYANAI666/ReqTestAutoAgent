@@ -15,6 +15,7 @@ from api.models import (
     BaseResponse
 )
 from api.deps import get_db, get_b_service, PaginationParams
+from api.dependencies import get_current_user_id
 from data import BugModel
 from data.database import safe_commit
 from utils.logger import get_logger
@@ -51,7 +52,8 @@ def convert_to_response(model: BugModel) -> BugResponse:
 @router.post("/", response_model=BaseResponse)
 async def create_bug(
     request: BugCreateRequest,
-    db = Depends(get_db)
+    db = Depends(get_db),
+    user_id: str = Depends(get_current_user_id)
 ):
     """
     创建BUG
@@ -79,7 +81,8 @@ async def create_bug(
             bug_type=request.bug_type,
             severity=request.severity,
             reproduction_steps=request.reproduction_steps,
-            tags=request.tags
+            tags=request.tags,
+            user_id=user_id
         )
         
         db.add(bug)

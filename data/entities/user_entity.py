@@ -124,14 +124,12 @@ class UserProfileDraftEntity(Base):
     __tablename__ = "user_profile_drafts"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    # 注意：index=True 已自动创建同名索引 ix_user_profile_drafts_user_id，
+    # 不可在 __table_args__ 中重复声明，否则 CREATE INDEX 会执行两次并报 already exists
     user_id = Column(String(50), unique=True, nullable=False, index=True)  # 每个用户仅一条草稿
     draft_data = Column(JSON)  # 临时编辑的字段（nickname, real_name, department, email, phone, bio等）
     created_at = Column(DateTime, default=datetime.now)
     updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
-
-    __table_args__ = (
-        Index('ix_user_profile_drafts_user_id', 'user_id'),
-    )
 
     def __repr__(self):
         return f"<UserProfileDraftEntity(user_id={self.user_id})>"

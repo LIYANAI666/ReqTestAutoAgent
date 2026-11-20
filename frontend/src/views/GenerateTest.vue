@@ -900,7 +900,7 @@ watch(currentTestKey, (newKey) => {
           </div>
         </el-form-item>
         <el-form-item label="需求描述">
-          <el-textarea v-model="requirementText" :rows="6" placeholder="请输入PRD需求文档内容或自然语言需求描述，系统将自动分析并生成测试用例..." class="requirement-textarea" aria-label="需求描述输入框" />
+          <el-input type="textarea" v-model="requirementText" :rows="6" placeholder="请输入PRD需求文档内容或自然语言需求描述，系统将自动分析并生成测试用例..." class="requirement-textarea" aria-label="需求描述输入框" />
         </el-form-item>
         <el-form-item>
           <button type="button" class="generate-btn" :disabled="isGenerating" @click="handleGenerate" :aria-label="isGenerating ? '正在生成测试用例' : '智能生成测试用例'">

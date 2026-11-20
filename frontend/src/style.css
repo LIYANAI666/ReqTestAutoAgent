@@ -1,36 +1,8 @@
-:root {
-  --primary-color: #6366f1;
-  --primary-light: #818cf8;
-  --primary-dark: #4f46e5;
-  --secondary-color: #f59e0b;
-  --success-color: #10b981;
-  --warning-color: #f59e0b;
-  --danger-color: #ef4444;
-  --info-color: #3b82f6;
-  
-  --bg-primary: #f8fafc;
-  --bg-secondary: #ffffff;
-  --bg-card: #ffffff;
-  --bg-hover: #f1f5f9;
-  --bg-input: #f8fafc;
-  
-  --text-primary: #1e293b;
-  --text-secondary: #64748b;
-  --text-muted: #94a3b8;
-  
-  --border-color: #e2e8f0;
-  --border-light: #f1f5f9;
-  
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.04);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.06), 0 4px 6px -2px rgba(0, 0, 0, 0.04);
-  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.08), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-  
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
-}
+/**
+ * 全局基础样式
+ * 只保留：重置、字体、滚动条、通用工具类、路由切换过渡。
+ * 主题色见 styles/tokens.css，Element Plus 覆盖见 styles/element-overrides.css。
+ */
 
 * {
   margin: 0;
@@ -38,559 +10,105 @@
   box-sizing: border-box;
 }
 
-body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  background-color: var(--bg-primary);
-  color: var(--text-primary);
-  min-height: 100vh;
-}
-
+html,
+body,
 #app {
-  min-height: 100vh;
+  height: 100%;
 }
 
+body {
+  font-family: var(--rt-font-family);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--rt-text);
+  background-color: var(--rt-bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 键盘可访问性：保留清晰的焦点环 */
+:focus-visible {
+  outline: 2px solid var(--rt-primary);
+  outline-offset: 2px;
+}
+
+/* 页面容器：间距由各页面内的卡片栅格控制，这里只约束收缩行为 */
+.rt-page {
+  min-width: 0;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  color: var(--rt-text);
+}
+
+a {
+  color: var(--rt-primary);
+  text-decoration: none;
+}
+
+/* 滚动条 */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--bg-primary);
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
   background: #cbd5e1;
-  border-radius: 3px;
+  border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
 
-/* Element Plus Icon Fix */
-.el-icon {
-  flex-shrink: 0;
-}
-
+/* 图标不被压缩 */
+.el-icon,
 svg {
   flex-shrink: 0;
 }
 
-/* Force icon containers to have reasonable sizes */
-.w-6 { width: 1.5rem !important; }
-.h-6 { height: 1.5rem !important; }
-.w-10 { width: 2.5rem !important; }
-.h-10 { height: 2.5rem !important; }
+/* 既有页面使用的尺寸工具类 */
+.w-4 { width: 1rem; }
+.h-4 { height: 1rem; }
+.w-5 { width: 1.25rem; }
+.h-5 { height: 1.25rem; }
+.w-6 { width: 1.5rem; }
+.h-6 { height: 1.5rem; }
+.w-10 { width: 2.5rem; }
+.h-10 { height: 2.5rem; }
+.w-12 { width: 3rem; }
+.h-12 { height: 3rem; }
+.text-gray-400 { color: var(--rt-text-3); }
 
-/* Element Plus Overrides */
-.el-menu {
-  background-color: transparent !important;
-  border-right: none !important;
-}
-
-.el-menu-item {
-  color: var(--text-secondary) !important;
-  margin: 4px 8px !important;
-  border-radius: var(--radius-md) !important;
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
-}
-
-.el-menu-item:hover {
-  background-color: var(--bg-hover) !important;
-  color: var(--text-primary) !important;
-}
-
-.el-menu-item.is-active {
-  background-color: var(--primary-color) !important;
-  color: white !important;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
-}
-
-.el-menu-item.is-active:hover {
-  background-color: var(--primary-dark) !important;
-}
-
-.el-header {
-  background-color: var(--bg-secondary) !important;
-  border-bottom: 1px solid var(--border-color) !important;
-}
-
-.el-aside {
-  background-color: var(--bg-secondary) !important;
-  border-right: 1px solid var(--border-color) !important;
-}
-
-.el-main {
-  background-color: var(--bg-primary) !important;
-}
-
-.el-card {
-  background-color: var(--bg-card) !important;
-  border: 1px solid var(--border-color) !important;
-  border-radius: var(--radius-lg) !important;
-  box-shadow: var(--shadow-sm) !important;
-}
-
-.el-card__header {
-  border-bottom: 1px solid var(--border-light) !important;
-  background-color: transparent !important;
-}
-
-.el-card__header .el-card__title {
-  color: var(--text-primary) !important;
-  font-weight: 600 !important;
-}
-
-.el-button {
-  border-radius: var(--radius-md) !important;
-  font-weight: 500 !important;
-}
-
-.el-button--primary {
-  background: linear-gradient(135deg, var(--primary-color), var(--primary-dark)) !important;
-  border: none !important;
-}
-
-.el-button--primary:hover {
-  background: linear-gradient(135deg, var(--primary-light), var(--primary-color)) !important;
-}
-
-.el-button--success {
-  background: linear-gradient(135deg, var(--success-color), #059669) !important;
-  border: none !important;
-}
-
-.el-button--danger {
-  background: linear-gradient(135deg, var(--danger-color), #dc2626) !important;
-  border: none !important;
-}
-
-.el-input__wrapper {
-  background-color: var(--bg-input) !important;
-  border: 1px solid var(--border-color) !important;
-  border-radius: var(--radius-md) !important;
-}
-
-.el-input__wrapper:hover {
-  border-color: var(--primary-light) !important;
-}
-
-.el-input__wrapper.is-focus {
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.1) !important;
-  border-color: var(--primary-color) !important;
-}
-
-.el-input__inner {
-  color: var(--text-primary) !important;
-}
-
-.el-table {
-  background-color: var(--bg-card) !important;
-}
-
-.el-table th {
-  background-color: #f8fafc !important;
-  color: var(--text-secondary) !important;
-  border-bottom: 1px solid var(--border-color) !important;
-  font-weight: 600 !important;
-}
-
-.el-table td {
-  border-bottom: 1px solid var(--border-light) !important;
-  color: var(--text-primary) !important;
-}
-
-.el-table__row:hover {
-  background-color: var(--bg-hover) !important;
-}
-
-.el-table::before {
-  background-color: transparent !important;
-}
-
-.el-tag {
-  border-radius: var(--radius-sm) !important;
-}
-
-.el-progress-bar__outer {
-  background-color: var(--bg-hover) !important;
-}
-
-.el-progress-bar__inner {
-  background: linear-gradient(90deg, var(--primary-color), var(--primary-light)) !important;
-  transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1) !important;
-}
-
-.el-tabs__header {
-  border-bottom: 1px solid var(--border-color) !important;
-}
-
-.el-tabs__item {
-  color: var(--text-secondary) !important;
-  transition: color 0.25s ease, border-color 0.25s ease !important;
-}
-
-.el-tabs__item.is-active {
-  color: var(--primary-color) !important;
-}
-
-.el-tabs__active-bar {
-  background-color: var(--primary-color) !important;
-}
-
-.el-form-item__label {
-  color: var(--text-secondary) !important;
-}
-
-.el-pagination {
-  color: var(--text-secondary) !important;
-}
-
-.el-pagination button:disabled {
-  color: var(--text-muted) !important;
-}
-
-.el-pagination .el-pager li {
-  background-color: var(--bg-secondary) !important;
-  color: var(--text-secondary) !important;
-  border-radius: var(--radius-sm) !important;
-  border: none !important;
-  transition: all 0.2s ease !important;
-}
-
-.el-pagination .el-pager li:hover {
-  background-color: var(--bg-hover) !important;
-}
-
-.el-pagination .el-pager li.is-active {
-  background-color: var(--primary-color) !important;
-  color: white !important;
-}
-
-.el-pagination .btn-prev,
-.el-pagination .btn-next {
-  background-color: var(--bg-secondary) !important;
-  border: 1px solid var(--border-color) !important;
-  border-radius: var(--radius-sm) !important;
-}
-
-.el-dropdown-menu {
-  background-color: var(--bg-card) !important;
-  border: 1px solid var(--border-color) !important;
-  border-radius: var(--radius-md) !important;
-  box-shadow: var(--shadow-lg) !important;
-}
-
-.el-dropdown-menu__item {
-  color: var(--text-primary) !important;
-}
-
-.el-dropdown-menu__item:hover {
-  background-color: var(--bg-hover) !important;
-}
-
-.el-dialog {
-  background-color: var(--bg-card) !important;
-  border: 1px solid var(--border-color) !important;
-  border-radius: var(--radius-lg) !important;
-  box-shadow: var(--shadow-xl) !important;
-}
-
-.el-dialog__header {
-  border-bottom: 1px solid var(--border-light) !important;
-}
-
-.el-dialog__title {
-  color: var(--text-primary) !important;
-  font-weight: 600 !important;
-}
-
-.el-select-dropdown {
-  background-color: var(--bg-card) !important;
-  border: 1px solid var(--border-color) !important;
-  border-radius: var(--radius-md) !important;
-}
-
-.el-select-dropdown__item {
-  color: var(--text-primary) !important;
-  transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.el-select-dropdown__item.selected {
-  background-color: rgba(99, 102, 241, 0.08) !important;
-  color: var(--primary-color) !important;
-}
-
-.el-select-dropdown__item:hover {
-  background-color: var(--bg-hover) !important;
-}
-
-.el-checkbox__label {
-  color: var(--text-secondary) !important;
-}
-
-.el-checkbox__input.is-checked .el-checkbox__inner {
-  background-color: var(--primary-color) !important;
-  border-color: var(--primary-color) !important;
-  transition: all 0.2s ease !important;
-}
-
-.el-switch__core {
-  background-color: #cbd5e1 !important;
-  transition: all 0.3s ease !important;
-}
-
-.el-switch.is-checked .el-switch__core {
-  background-color: var(--primary-color) !important;
-}
-
-.el-select .el-input__suffix {
-  color: var(--text-muted) !important;
-}
-
-/* ===== Page Transition Animations ===== */
+/* 路由切换过渡 */
 .page-fade-enter-active,
 .page-fade-leave-active {
-  transition: opacity 0.25s ease, transform 0.25s ease;
+  transition: opacity 0.18s ease, transform 0.18s ease;
 }
+
 .page-fade-enter-from {
   opacity: 0;
-  transform: translateY(8px);
+  transform: translateY(6px);
 }
+
 .page-fade-leave-to {
   opacity: 0;
-  transform: translateY(-8px);
+  transform: translateY(-6px);
 }
 
-/* ===== Button Ripple Effect ===== */
-.el-button,
-button[class*="tc-btn"],
-.login-btn,
-.register-btn {
-  position: relative;
-  overflow: hidden;
-}
-.el-button::after,
-button[class*="tc-btn"]::after,
-.login-btn::after,
-.register-btn::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle, rgba(255,255,255,0.3) 10%, transparent 10%);
-  background-position: center;
-  background-repeat: no-repeat;
-  opacity: 0;
-  transition: opacity 0.6s, background-size 0.6s;
-  background-size: 0% 0%;
-  pointer-events: none;
-}
-.el-button:active::after,
-button[class*="tc-btn"]:active::after,
-.login-btn:active::after,
-.register-btn:active::after {
-  background-size: 300% 300%;
-  opacity: 1;
-  transition: background-size 0s, opacity 0s;
-}
-
-/* ===== Card Hover Lift Effect ===== */
-.el-card {
-  transition: transform 0.25s ease, box-shadow 0.25s ease !important;
-}
-.el-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md) !important;
-}
-
-/* ===== Table Row Hover Transition ===== */
-.el-table__row {
-  transition: background-color 0.2s ease, transform 0.15s ease;
-}
-.el-table__row:hover {
-  background-color: var(--bg-hover) !important;
-}
-
-/* ===== Smooth Input Focus Transition ===== */
-.el-input__wrapper {
-  transition: border-color 0.25s ease, box-shadow 0.25s ease, background-color 0.25s ease !important;
-}
-
-/* ===== Modal Animation ===== */
-.el-dialog {
-  animation: dialog-in 0.3s ease;
-}
-@keyframes dialog-in {
-  from {
-    opacity: 0;
-    transform: scale(0.95) translateY(-10px);
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-}
-
-/* ===== Dropdown Menu Animation ===== */
-.el-dropdown-menu {
-  animation: dropdown-in 0.2s ease;
-  transform-origin: top;
-}
-@keyframes dropdown-in {
-  from {
-    opacity: 0;
-    transform: scaleY(0.9);
-  }
-  to {
-    opacity: 1;
-    transform: scaleY(1);
-  }
-}
-
-/* ===== Tag Hover Effect ===== */
-.el-tag {
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-.el-tag:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 2px 6px rgba(0,0,0,0.08);
-}
-
-/* ===== Toast/Message Animation Enhancement ===== */
-.el-message {
-  animation: message-slide-in 0.3s ease;
-}
-@keyframes message-slide-in {
-  from {
-    opacity: 0;
-    transform: translateY(-16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* ===== Skeleton Pulse Animation ===== */
-@keyframes skeleton-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
-}
-
-/* ===== Notification Badge Pulse ===== */
-.el-badge__content {
-  background-color: var(--danger-color) !important;
-  animation: badge-pulse 2s ease-in-out infinite;
-}
-@keyframes badge-pulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.12); }
-}
-
-/* ===== Link Hover Underline Effect ===== */
-a, .el-link {
-  transition: color 0.2s ease, text-decoration-color 0.2s ease;
-  text-underline-offset: 3px;
-}
-
-/* ===== Tooltip/Popover Fade ===== */
-.el-popper {
-  animation: tooltip-fade-in 0.2s ease;
-}
-@keyframes tooltip-fade-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-/* ===== Drawer Slide Animation ===== */
-.el-drawer {
-  animation: drawer-slide 0.3s ease;
-}
-@keyframes drawer-slide {
-  from { transform: translateX(100%); }
-  to { transform: translateX(0); }
-}
-
-/* ===== Collapse Transition Smooth ===== */
-.el-collapse-transition-enter-active,
-.el-collapse-transition-leave-active {
-  transition: height 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease !important;
-}
-
-/* ===== Empty State Pulse ===== */
-.el-empty__image {
-  animation: empty-pulse 3s ease-in-out infinite;
-}
-@keyframes empty-pulse {
-  0%, 100% { opacity: 0.7; transform: scale(1); }
-  50% { opacity: 1; transform: scale(1.03); }
-}
-
-/* ===== Form Validation Shake ===== */
-@keyframes input-shake {
-  0%, 100% { transform: translateX(0); }
-  20% { transform: translateX(-4px); }
-  40% { transform: translateX(4px); }
-  60% { transform: translateX(-3px); }
-  80% { transform: translateX(3px); }
-}
-.field-input-error,
-.el-input__wrapper.is-error {
-  animation: input-shake 0.4s ease;
-}
-
-/* ===== Step Indicator Transition ===== */
-.el-step__head.is-finish .el-step__icon {
-  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1) !important;
-}
-
-/* ===== Back to Top Button ===== */
-.el-backtop {
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
-}
-.el-backtop:hover {
-  transform: translateY(-2px) scale(1.05);
-}
-
-/* ===== Radio Button Group ===== */
-.el-radio-button__inner {
-  transition: all 0.25s ease !important;
-}
-
-/* ===== Tree Node Expand Animation ===== */
-.el-tree-node__expand-icon {
-  transition: transform 0.25s ease !important;
-}
-
-/* ===== Timeline Item Entrance ===== */
-.el-timeline-item {
-  animation: timeline-item-in 0.4s ease both;
-}
-@keyframes timeline-item-in {
-  from { opacity: 0; transform: translateX(-10px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-.el-timeline-item:nth-child(1) { animation-delay: 0s; }
-.el-timeline-item:nth-child(2) { animation-delay: 0.05s; }
-.el-timeline-item:nth-child(3) { animation-delay: 0.1s; }
-.el-timeline-item:nth-child(4) { animation-delay: 0.15s; }
-.el-timeline-item:nth-child(5) { animation-delay: 0.2s; }
-
-/* ===== Scroll-driven Fade (for long content) ===== */
-@keyframes fade-in-up {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-.scroll-reveal {
-  animation: fade-in-up 0.5s ease both;
-}
-
-/* ===== Breadcrumb Item Hover ===== */
-.el-breadcrumb__item .el-breadcrumb__inner {
-  transition: color 0.2s ease;
-}
-
-/* ===== Smooth Scrollbar ===== */
-* {
-  scroll-behavior: smooth;
 }

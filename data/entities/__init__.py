@@ -16,6 +16,13 @@ from data.entities.deep_analysis_entity import (
     MindMapEntity,
     IterationRecordEntity,
 )
+from data.entities.workflow_entity import (
+    WorkflowAnalysisEntity,
+    WorkflowMindMapEntity,
+    WorkflowTestCaseEntity,
+)
+from data.entities.mindmap_version_entity import MindMapVersionEntity
+from data.entities.llm_provider_entity import LLMProviderConfigEntity
 
 __all__ = [
     "UserEntity",
@@ -32,4 +39,9 @@ __all__ = [
     "DeepAnalysisEntity",
     "MindMapEntity",
     "IterationRecordEntity",
+    "WorkflowAnalysisEntity",
+    "WorkflowMindMapEntity",
+    "WorkflowTestCaseEntity",
+    "MindMapVersionEntity",
+    "LLMProviderConfigEntity",
 ]

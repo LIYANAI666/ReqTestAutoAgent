@@ -8,7 +8,6 @@ from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from langchain_core.messages import HumanMessage, SystemMessage, AIMessage
 from langchain_core.prompts import PromptTemplate
 from .compat import LLMChain
-from langchain_community.callbacks.manager import get_openai_callback
 
 from utils.logger import get_logger
 from config.settings import settings
@@ -29,7 +28,8 @@ class LLMClient:
         model: Optional[str] = None,
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
-        timeout: Optional[int] = None
+        timeout: Optional[int] = None,
+        base_url: Optional[str] = None
     ):
         """
         初始化LLM客户端
@@ -40,16 +40,35 @@ class LLMClient:
             temperature: 温度参数（创造性）
             max_tokens: 最大token数
             timeout: 超时时间（秒）
+            base_url: OpenAI 兼容端点（如通义千问/DeepSeek）
         """
         self.api_key = api_key or settings.LLM_API_KEY
         self.model = model or settings.LLM_MODEL
         self.temperature = temperature or settings.LLM_TEMPERATURE
         self.max_tokens = max_tokens or settings.LLM_MAX_TOKENS
         self.timeout = timeout or settings.LLM_TIMEOUT
+        self.base_url = base_url or settings.LLM_BASE_URL or None
         
         # 惰性初始化：仅在首次使用时创建ChatOpenAI实例
         self._llm = None
-        logger.info(f"LLM客户端配置完成: model={self.model}, temperature={self.temperature}")
+        self._vision_llm = None
+        logger.info(
+            f"LLM客户端配置完成: model={self.model}, base_url={self.base_url}, "
+            f"temperature={self.temperature}"
+        )
+    
+    def _build_chat_openai(self, model: str):
+        """构建 ChatOpenAI 实例，统一处理 base_url 兼容"""
+        kwargs = {
+            "api_key": self.api_key,
+            "model": model,
+            "temperature": self.temperature,
+            "max_tokens": self.max_tokens,
+            "request_timeout": self.timeout,
+        }
+        if self.base_url:
+            kwargs["base_url"] = self.base_url
+        return ChatOpenAI(**kwargs)
     
     @property
     def llm(self) -> ChatOpenAI:
@@ -59,15 +78,51 @@ class LLMClient:
                 raise ValueError(
                     "未配置LLM API密钥。请设置环境变量OPENAI_API_KEY或在.env文件中配置LLM_API_KEY"
                 )
-            self._llm = ChatOpenAI(
-                api_key=self.api_key,
-                model=self.model,
-                temperature=self.temperature,
-                max_tokens=self.max_tokens,
-                request_timeout=self.timeout
-            )
+            self._llm = self._build_chat_openai(self.model)
             logger.info(f"LLM实例初始化完成: model={self.model}")
         return self._llm
+    
+    def _get_vision_llm(self) -> ChatOpenAI:
+        """获取视觉模型实例（惰性初始化）"""
+        if self._vision_llm is None:
+            if not self.api_key:
+                raise ValueError("未配置LLM API密钥，无法进行图像分析")
+            vision_model = settings.LLM_VISION_MODEL or self.model
+            self._vision_llm = self._build_chat_openai(vision_model)
+            logger.info(f"视觉模型初始化完成: model={vision_model}")
+        return self._vision_llm
+    
+    def analyze_images(
+        self,
+        prompt: str,
+        image_data_uris: List[str],
+        system_message: Optional[str] = None
+    ) -> str:
+        """
+        多模态图像分析（用于 UI 原型图测试点提取）
+        
+        Args:
+            prompt: 分析指令
+            image_data_uris: 图片 data URI 列表（data:image/...;base64,...）
+            system_message: 可选的系统提示
+        
+        Returns:
+            模型文本响应
+        """
+        from langchain_core.messages import HumanMessage, SystemMessage as SysMsg
+        
+        content: List[Dict[str, Any]] = [{"type": "text", "text": prompt}]
+        for uri in image_data_uris:
+            content.append({"type": "image_url", "image_url": {"url": uri}})
+        
+        llm = self._get_vision_llm()
+        messages = []
+        if system_message:
+            messages.append(SysMsg(content=system_message))
+        messages.append(HumanMessage(content=content))
+        
+        response = llm.invoke(messages)
+        return response.content
     
     def chat(
         self,
@@ -105,14 +160,13 @@ class LLMClient:
                     langchain_messages.append(AIMessage(content=content))
             
             # 调用LLM
-            with get_openai_callback() as cb:
-                response = self._llm(langchain_messages, **kwargs)
-                
-                logger.info(
-                    f"LLM调用完成: tokens={cb.total_tokens}, "
-                    f"cost=${cb.total_cost:.4f}"
-                )
-            
+            response = self.llm(langchain_messages, **kwargs)
+
+            # 从 response_metadata 读取 token 用量（langchain-core 原生支持，无需 langchain-community）
+            usage = getattr(response, "usage_metadata", None) or {}
+            total_tokens = usage.get("total_tokens", 0) if isinstance(usage, dict) else 0
+            logger.info(f"LLM调用完成: tokens={total_tokens}")
+
             return response.content
         
         except Exception as e:
@@ -229,14 +283,10 @@ class LLMClient:
             Chain执行结果
         """
         try:
-            with get_openai_callback() as cb:
-                result = chain.run(input_data, callbacks=callbacks)
-                
-                logger.info(
-                    f"Chain执行完成: tokens={cb.total_tokens}, "
-                    f"cost=${cb.total_cost:.4f}"
-                )
-            
+            result = chain.run(input_data, callbacks=callbacks)
+
+            logger.info("Chain执行完成")
+
             return result
         
         except Exception as e:
@@ -367,17 +417,48 @@ class EmbeddingClient:
 
 # 全局客户端实例
 _llm_client: Optional[LLMClient] = None
+_user_llm_clients: dict = {}
 _embedding_client: Optional[EmbeddingClient] = None
 
 
-def get_llm_client() -> LLMClient:
+def get_llm_client(user_id: Optional[str] = None) -> LLMClient:
     """
-    获取全局LLM客户端实例
-    
+    获取LLM客户端实例
+
+    Args:
+        user_id: 传入时优先使用该用户在「AI 模型管理」中设为默认的配置；
+                 未配置、未启用或密钥不可用时回退到 .env 全局配置
+
     Returns:
         LLMClient实例
     """
     global _llm_client
+
+    if user_id:
+        try:
+            from services.llm_config_resolver import resolve_user_llm_settings
+
+            resolved = resolve_user_llm_settings(user_id)
+        except Exception as exc:  # 配置解析失败不应阻断既有 .env 回退路径
+            logger.warning(f"用户模型配置解析失败，回退全局配置: {exc}")
+            resolved = None
+
+        if resolved:
+            cached = _user_llm_clients.get(user_id)
+            if cached and cached[0] == resolved.signature:
+                return cached[1]
+            client = LLMClient(
+                api_key=resolved.api_key,
+                model=resolved.model,
+                base_url=resolved.base_url,
+            )
+            _user_llm_clients[user_id] = (resolved.signature, client)
+            logger.info(
+                f"使用用户默认模型配置: user={user_id}, config={resolved.config_id}, "
+                f"model={resolved.model}, base_url={resolved.base_url}"
+            )
+            return client
+
     if _llm_client is None:
         _llm_client = LLMClient()
     return _llm_client
@@ -401,4 +482,5 @@ def reset_clients() -> None:
     global _llm_client, _embedding_client
     _llm_client = None
     _embedding_client = None
+    _user_llm_clients.clear()
     logger.info("全局客户端已重置")

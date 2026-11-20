@@ -10,9 +10,12 @@ langchain-core>=0.2.43
 langchain-openai>=0.1.0
 openai>=1.55.0
 
+# ---- 工作流编排 (P3，需要 Python 3.10+) ----
+langgraph>=1.0.0
+langgraph-checkpoint-sqlite>=3.0.0
+
 # ---- 向量数据库 ----
 faiss-cpu>=1.7.4
-sentence-transformers>=2.2.2
 
 # ---- 数据库 ----
 # MySQL 保持不变 - 仅升级客户端库
@@ -35,11 +38,16 @@ PyPDF2>=3.0.1
 python-docx>=1.1.0
 markdown>=3.5.1
 
+# ---- 图形处理（登录验证码） ----
+pillow>=10.0.0
+
 # ---- 工具库 ----
 python-dotenv>=1.0.0
 pyyaml>=6.0.1
 requests>=2.31.0
 httpx>=0.28.0
+cryptography>=42.0.0
+python-multipart>=0.0.9
 
 # ---- 测试框架 ----
 pytest>=8.0.0
@@ -61,3 +69,6 @@ numpy>=1.26.2
 # ---- 其他 ----
 tenacity>=8.2.3
 tqdm>=4.66.1
+
+# ---- 安全认证 ----
+bcrypt>=4.0.0

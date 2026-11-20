@@ -3,8 +3,9 @@ FROM python:3.10-slim as builder
 
 WORKDIR /app
 
-# 安装构建依赖
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# 安装构建依赖（切换 apt 源到阿里云，避免 deb.debian.org 在国内超慢）
+RUN sed -i 's/deb\.debian\.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources /etc/apt/sources.list 2>/dev/null || true \
+    && apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     && rm -rf /var/lib/apt/lists/*
 
@@ -12,7 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt requirements-dev.txt ./
 
 # 安装Python依赖
-RUN pip install --no-cache-dir --user -r requirements.txt -r requirements-dev.txt
+RUN pip install --no-cache-dir --user -i https://mirrors.aliyun.com/pypi/simple/ -r requirements.txt -r requirements-dev.txt
 
 
 # 生产镜像
@@ -20,14 +21,19 @@ FROM python:3.10-slim
 
 WORKDIR /app
 
-# 安装运行时依赖
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# 安装运行时依赖（切换 apt 源到阿里云）
+RUN sed -i 's/deb\.debian\.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources /etc/apt/sources.list 2>/dev/null || true \
+    && apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-# 从构建阶段复制已安装的包
-COPY --from=builder /root/.local /root/.local
-ENV PATH=/root/.local/bin:$PATH
+# 补充运行时依赖（Pillow 用于验证码生成、python-multipart 用于文件上传，单独安装以复用 pip 缓存层）
+RUN pip install --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple/ \
+    "Pillow>=10.0.0" \
+    "python-multipart>=0.0.9"
+
+# 从构建阶段复制已安装的包到 /usr/local（全局可读，非 root 用户 appuser 也能访问）
+COPY --from=builder /root/.local /usr/local
 
 # 复制应用代码
 COPY . .

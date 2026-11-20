@@ -1,0 +1,70 @@
+/**
+ * 设计令牌（Design Tokens）
+ * 全站唯一的颜色、圆角、阴影、间距来源，页面与组件不得再重复定义品牌色。
+ */
+:root {
+  /* ===== 品牌色 ===== */
+  --rt-primary: #2563eb;
+  --rt-primary-strong: #1d4ed8;
+  --rt-primary-dark: #1e3a8a;
+  --rt-primary-light: #60a5fa;
+  --rt-primary-soft: #eff6ff;
+  --rt-primary-glow: rgba(37, 99, 235, 0.16);
+
+  /* ===== 中性色 ===== */
+  --rt-bg: #f5f7fb;
+  --rt-surface: #ffffff;
+  --rt-surface-muted: #f8fafc;
+  --rt-surface-hover: #f1f5f9;
+  --rt-text: #172033;
+  --rt-text-2: #64748b;
+  --rt-text-3: #94a3b8;
+  --rt-border: #e2e8f0;
+  --rt-border-soft: #edf1f7;
+
+  /* ===== 语义色 ===== */
+  --rt-success: #16a34a;
+  --rt-success-soft: #ecfdf3;
+  --rt-warning: #f59e0b;
+  --rt-warning-soft: #fffbeb;
+  --rt-warning-text: #b45309;
+  --rt-danger: #ef4444;
+  --rt-danger-soft: #fef2f2;
+  --rt-info: #2563eb;
+  --rt-info-soft: #eff6ff;
+
+  /* ===== 侧边导航 ===== */
+  --rt-sidebar-bg: #0e1a30;
+  --rt-sidebar-bg-2: #14243d;
+  --rt-sidebar-text: #a7b6ce;
+  --rt-sidebar-text-active: #ffffff;
+  --rt-sidebar-divider: rgba(255, 255, 255, 0.08);
+  --rt-sidebar-hover: rgba(255, 255, 255, 0.06);
+  --rt-sidebar-active: rgba(37, 99, 235, 0.32);
+
+  /* ===== 尺寸 ===== */
+  --rt-sidebar-width: 232px;
+  --rt-sidebar-width-collapsed: 72px;
+  --rt-header-height: 60px;
+  --rt-content-padding: 24px;
+
+  --rt-radius-xs: 4px;
+  --rt-radius-sm: 6px;
+  --rt-radius-md: 8px;
+  --rt-radius-lg: 12px;
+  --rt-radius-pill: 999px;
+
+  --rt-shadow-xs: 0 1px 2px rgba(23, 32, 51, 0.05);
+  --rt-shadow-sm: 0 1px 3px rgba(23, 32, 51, 0.06), 0 1px 2px rgba(23, 32, 51, 0.04);
+  --rt-shadow-md: 0 6px 16px rgba(23, 32, 51, 0.08);
+  --rt-shadow-lg: 0 16px 40px rgba(23, 32, 51, 0.12);
+
+  /* ===== 字体 ===== */
+  --rt-font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --rt-font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+
+  /* ===== 渐变（仅用于 AI 强调，不做大面积铺色） ===== */
+  --rt-gradient-primary: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  --rt-gradient-soft: linear-gradient(135deg, rgba(37, 99, 235, 0.08) 0%, rgba(79, 70, 229, 0.06) 100%);
+}

@@ -16,6 +16,7 @@ from api.models import (
     BaseResponse
 )
 from api.deps import get_db, get_req_service, PaginationParams
+from api.dependencies import get_current_user_id
 from data import RequirementModel
 from data.database import safe_commit
 from utils.logger import get_logger
@@ -52,7 +53,8 @@ def convert_to_response(model: RequirementModel) -> RequirementResponse:
 @router.post("/", response_model=BaseResponse)
 async def create_requirement(
     request: RequirementCreateRequest,
-    db = Depends(get_db)
+    db = Depends(get_db),
+    user_id: str = Depends(get_current_user_id)
 ):
     """
     创建需求
@@ -84,7 +86,8 @@ async def create_requirement(
             output_fields=request.output_fields,
             source=request.source,
             source_path=request.source_path,
-            priority=request.priority
+            priority=request.priority,
+            user_id=user_id
         )
         
         # 保存到数据库

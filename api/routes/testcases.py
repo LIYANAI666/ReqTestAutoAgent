@@ -1821,7 +1821,11 @@ async def get_test_case(case_id: int, session: Session = Depends(get_session)):
 
 
 @router.post("/", response_model=Dict[str, Any])
-async def create_test_case(request: TestCaseCreateRequest, session: Session = Depends(get_session)):
+async def create_test_case(
+    request: TestCaseCreateRequest,
+    session: Session = Depends(get_session),
+    user_id: str = Depends(get_current_user_id)
+):
     """创建测试用例"""
     repo = TestCaseRepository(session)
     
@@ -1848,7 +1852,7 @@ async def create_test_case(request: TestCaseCreateRequest, session: Session = De
         project_id=request.project_id,
         module=request.module,
         priority=priority_enum,
-        status=TestCaseStatus.DRAFT,
+        status=TestCaseStatus.GENERATED,
         preconditions=request.preconditions,
         steps=request.steps,
         postconditions=request.postconditions,
@@ -1859,6 +1863,7 @@ async def create_test_case(request: TestCaseCreateRequest, session: Session = De
         author=request.author,
         reviewer=request.reviewer,
         tags=request.tags,
+        user_id=user_id,
         created_at=datetime.now(),
         updated_at=datetime.now()
     )

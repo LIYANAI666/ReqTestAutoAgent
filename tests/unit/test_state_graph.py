@@ -13,6 +13,7 @@ from core.state_graph import (
 
 class TestState(BaseModel):
     """测试状态"""
+    __test__ = False  # 这是被测数据模型，不是测试类
     counter: int = 0
     message: str = ""
     done: bool = False
