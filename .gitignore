@@ -25,6 +25,12 @@ venv/
 ENV/
 env/
 .venv
+.venv*/
+.venv310/
+
+# Node dependencies
+node_modules/
+frontend/node_modules/
 
 # IDE
 .vscode/
@@ -39,6 +45,9 @@ env/
 # Logs
 logs/
 *.log
+
+# Generated UI evidence (regenerate via tools/e2e/run_ui_smoke.ps1)
+screenshots/
 
 # Data
 data/requirements/raw/*
@@ -58,6 +67,8 @@ data/vector_index/*
 
 # Database
 *.db
+*.db-wal
+*.db-shm
 *.sqlite
 *.sqlite3
 
