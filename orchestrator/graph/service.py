@@ -40,12 +40,21 @@ class GraphWorkflowService:
 
     # ==================== 对外能力 ====================
 
-    def start(self, requirement_text: str = "", user_id: str = "", file_path: str = "") -> Dict[str, Any]:
+    def start(
+        self,
+        requirement_text: str = "",
+        user_id: str = "",
+        file_path: str = "",
+        project_id: str = "",
+        requirement_id: str = "",
+    ) -> Dict[str, Any]:
         """启动任务，执行到人工审核中断点后返回"""
         task_id = f"GR-{uuid.uuid4().hex[:12].upper()}"
         state = default_state(task_id, user_id)
         state["requirement_text"] = requirement_text or ""
         state["file_path"] = file_path or ""
+        state["project_id"] = project_id or ""
+        state["requirement_id"] = requirement_id or ""
 
         self._graph.invoke(state, self._config(task_id))
         logger.info(f"[graph] 任务已启动并执行到首个人工节点: {task_id}")
@@ -69,6 +78,7 @@ class GraphWorkflowService:
         plan = values.get("plan") or {}
         return {
             "task_id": task_id,
+            "user_id": values.get("user_id", ""),
             "stage": values.get("stage", ""),
             "status": values.get("status", ""),
             "analysis_id": values.get("analysis_id", ""),

@@ -5,30 +5,35 @@ MOCK_USER_ID = "test-user-001"
 
 
 def _seed_case(**overrides):
+    from core.models.base import Priority, TestCaseStatus
     from data.database import get_session
-    from data.entities.workflow_entity import WorkflowTestCaseEntity
+    from data.entities.testcase_entity import TestCaseEntity
 
     data = {
+        "test_id": "AN-1-TC-0001",
         "case_no": "TC-0001",
         "analysis_id": "AN-1",
         "user_id": MOCK_USER_ID,
         "main_function": "购物车",
         "sub_function": "添加商品",
-        "priority": "P0",
+        "priority": Priority.P0,
+        "status": TestCaseStatus.GENERATED,
+        "test_type": "功能测试",
+        "test_method": "场景法",
         "title": "未登录添加商品跳转登录",
-        "preconditions": "未登录状态",
+        "preconditions": ["未登录状态"],
         "steps": ["打开商品详情", "点击加入购物车"],
         "expected_result": "跳转登录页并保留商品",
         "test_result": "未执行",
         "test_point_id": "tp-1",
-        "needs_review": False,
+        "needs_update": False,
         "is_deleted": False,
     }
     data.update(overrides)
 
     session = get_session()
     try:
-        row = WorkflowTestCaseEntity(**data)
+        row = TestCaseEntity(**data)
         session.add(row)
         session.commit()
         return row.id
@@ -86,8 +91,8 @@ def test_soft_delete_hides_case(client, case_id):
 
 
 def test_batch_delete(client):
-    first = _seed_case(case_no="TC-0001")
-    second = _seed_case(case_no="TC-0002")
+    first = _seed_case(case_no="TC-0001", test_id="AN-1-TC-0001")
+    second = _seed_case(case_no="TC-0002", test_id="AN-1-TC-0002")
 
     resp = client.post("/api/v1/workflow/cases/batch-delete", json={"ids": [first, second]})
     assert resp.status_code == 200

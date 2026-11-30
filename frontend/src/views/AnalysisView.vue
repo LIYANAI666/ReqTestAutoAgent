@@ -189,7 +189,9 @@ async function submitUpload() {
   uploading.value = true
   uploadError.value = ''
   try {
-    const response = await workflowApi.upload(uploadFile.value)
+    const response = await workflowApi.upload(uploadFile.value, undefined, {
+      projectId: String(route.query.project_id || '') || undefined
+    })
     ElMessage.success(t('analysis.uploadSuccess'))
     uploadVisible.value = false
     await loadRecords()

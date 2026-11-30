@@ -84,7 +84,37 @@ def select_methods(text: str, priority: str) -> List[str]:
 
 def build_test_plan(root: Optional[Dict[str, Any]], mindmap_version_id: str = "") -> Dict[str, Any]:
     """生成结构化测试计划：测试点 → 场景 → 估算数量"""
-    points = collect_test_points(root)
+    return _build_plan(collect_test_points(root), mindmap_version_id)
+
+
+def build_test_plan_from_hierarchy(
+    hierarchy: Optional[List[Dict[str, Any]]],
+    mindmap_version_id: str = "",
+) -> Dict[str, Any]:
+    """基于确认后的功能层级规划：主功能 → 子功能 → 测试点"""
+    points: List[Dict[str, Any]] = []
+    for main in hierarchy or []:
+        if not isinstance(main, dict):
+            continue
+        main_name = str(main.get("main_function") or "").strip()
+        for sub in main.get("sub_functions") or []:
+            if not isinstance(sub, dict):
+                continue
+            sub_name = str(sub.get("sub_function") or main_name).strip()
+            for point in sub.get("test_points") or []:
+                if not isinstance(point, dict) or not point.get("test_point_id"):
+                    continue
+                text = str(point.get("text") or "").strip()
+                points.append({
+                    "test_point_id": str(point["test_point_id"]),
+                    "text": text,
+                    "priority": _priority_of(point),
+                    "path": [main_name or "未分类", sub_name or main_name or "未分类", text],
+                })
+    return _build_plan(points, mindmap_version_id)
+
+
+def _build_plan(points: List[Dict[str, Any]], mindmap_version_id: str = "") -> Dict[str, Any]:
     planned_points: List[Dict[str, Any]] = []
     method_counter: Dict[str, int] = {}
     total = 0

@@ -78,7 +78,7 @@ test("错误密码拒绝登录", r.status_code == 401, f"status={r.status_code}"
 
 # 1.3 Login with non-existent user
 print("\n--- 1.3 不存在用户登录 ---")
-r = login("nonexistent_user_xyz", "test123")
+r = login("nonexistent_user_xyz", "not-a-real-password")
 test("不存在用户拒绝登录", r.status_code == 401, f"status={r.status_code}")
 
 # 1.4 Login with empty fields

@@ -5,6 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from api.dependencies import get_current_user_id
+from config.settings import settings
+from services.llm_task_model_service import ALLOWED_TASKS, LLMTaskModelService
 from services.llm_provider_service import PROVIDER_PRESETS, get_llm_provider_service
 
 router = APIRouter(prefix="/llm", tags=["AI模型管理"])
@@ -32,6 +34,10 @@ class ProviderUpdateInput(BaseModel):
 
 class ProviderTestInput(BaseModel):
     config_id: str
+
+
+class TaskModelsInput(BaseModel):
+    task_models: Dict[str, str] = Field(default_factory=dict, description="任务 -> 模型名，空值表示清除")
 
 
 @router.get("/providers/catalog")
@@ -107,3 +113,32 @@ async def get_provider(config_id: str, user_id: str = Depends(get_current_user_i
     if not config:
         raise HTTPException(status_code=404, detail="配置不存在")
     return {"success": True, "data": {"config": config}}
+
+
+@router.get("/task-models")
+async def get_task_models(user_id: str = Depends(get_current_user_id)):
+    """当前用户的任务模型映射与最终生效值"""
+    task_models = LLMTaskModelService().get_map(user_id)
+    effective = dict(settings.task_model_overrides())
+    effective.update(task_models)
+    return {
+        "success": True,
+        "data": {
+            "task_models": task_models,
+            "effective": effective,
+            "allowed_tasks": list(ALLOWED_TASKS),
+        },
+    }
+
+
+@router.put("/task-models")
+async def save_task_models(
+    payload: TaskModelsInput,
+    user_id: str = Depends(get_current_user_id),
+):
+    """保存任务模型映射：用户配置优先于全局 LLM_TASK_MODELS"""
+    try:
+        saved = LLMTaskModelService().save_map(user_id, payload.task_models)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"success": True, "message": "任务模型已保存", "data": {"task_models": saved}}

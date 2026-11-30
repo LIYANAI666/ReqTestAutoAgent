@@ -6,7 +6,7 @@ import time
 from typing import Any, Dict, List, Optional
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException, Depends, Query, Request
+from fastapi import APIRouter, HTTPException, Depends, Query, Request, File, Form, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 from sqlalchemy import and_, or_, text
@@ -24,12 +24,20 @@ from data.entities.testcase_entity import (
     TestSuiteEntity,
     TestRunEntity,
     TestExecutionEntity,
-    TestCaseAuditEntity
+    TestCaseAuditEntity,
+    TestCaseVersionEntity
 )
-from core.models.base import TestCaseType, TestMethod, Priority, TestCaseStatus
+from core.models.base import TestCaseType, TestMethod, Priority, TestCaseStatus, Status
 from api.dependencies import get_current_user_id, get_current_user
-from services.redis_cache import get_redis_cache_service
+from utils.redis_cache import get_redis
 from services.audit_service import AuditService
+from services.testcase_version_service import TestCaseVersionService
+from services.test_run_service import (
+    MAX_JUNIT_BYTES,
+    TestRunImportError,
+    import_junit_xml,
+    recalculate_run_stats,
+)
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -76,6 +84,10 @@ class TestCaseUpdateRequest(BaseModel):
     postconditions: Optional[List[str]] = Field(None, description="后置条件")
     test_data: Optional[Dict[str, Any]] = Field(None, description="测试数据")
     expected_result: Optional[str] = Field(None, description="预期结果")
+    case_no: Optional[str] = Field(None, description="用例编号")
+    main_function: Optional[str] = Field(None, description="主功能")
+    sub_function: Optional[str] = Field(None, description="子功能")
+    test_result: Optional[str] = Field(None, description="测试结果")
     is_automated: Optional[bool] = Field(None, description="是否自动化")
     automation_code: Optional[str] = Field(None, description="自动化测试代码")
     author: Optional[str] = Field(None, description="作者")
@@ -290,13 +302,14 @@ class LibraryTestCaseStatsResponse(BaseModel):
 @router.get("/stats", response_model=TestCaseStatsResponse)
 async def get_test_case_stats(
     project_id: Optional[str] = Query(None, description="项目ID"),
+    user_id: str = Depends(get_current_user_id),
     session: Session = Depends(get_session)
 ):
     """获取测试用例统计"""
     repo = TestCaseRepository(session)
     
-    by_type = repo.get_stats_by_type(project_id)
-    by_priority = repo.get_stats_by_priority(project_id)
+    by_type = repo.get_stats_by_type(project_id, user_id=user_id)
+    by_priority = repo.get_stats_by_priority(project_id, user_id=user_id)
     total = sum(by_type.values())
     
     return {
@@ -310,6 +323,7 @@ async def get_test_case_stats(
 @router.get("/suites", response_model=List[Dict[str, Any]])
 async def get_test_suites(
     project_id: Optional[str] = Query(None, description="项目ID"),
+    user_id: str = Depends(get_current_user_id),
     session: Session = Depends(get_session)
 ):
     """获取测试套件列表"""
@@ -320,7 +334,7 @@ async def get_test_suites(
     else:
         suites = repo.get_all()
     
-    return [suite.to_dict() for suite in suites]
+    return [suite.to_dict() for suite in suites if suite.user_id == user_id]
 
 
 @router.post("/suites", response_model=Dict[str, Any])
@@ -370,28 +384,33 @@ async def create_test_suite(
 @router.get("/runs", response_model=List[Dict[str, Any]])
 async def get_test_runs(
     suite_id: Optional[str] = Query(None, description="套件ID"),
+    user_id: str = Depends(get_current_user_id),
     session: Session = Depends(get_session)
 ):
-    """获取测试运行列表"""
+    """获取当前用户的测试运行列表"""
     repo = TestRunRepository(session)
-    
+
     if suite_id:
         runs = repo.find_by_suite(suite_id)
     else:
-        runs = repo.get_all()
-    
-    return [run.to_dict() for run in runs]
+        runs = repo.find_by_user(user_id)
+
+    return [run.to_dict() for run in runs if run.user_id == user_id]
 
 
 @router.post("/runs", response_model=Dict[str, Any])
-async def create_test_run(request: TestRunCreateRequest, session: Session = Depends(get_session)):
+async def create_test_run(
+    request: TestRunCreateRequest,
+    user_id: str = Depends(get_current_user_id),
+    session: Session = Depends(get_session)
+):
     """创建测试运行"""
     repo = TestRunRepository(session)
     suite_repo = TestSuiteRepository(session)
     
-    # 验证套件是否存在
+    # 验证套件是否存在且属于当前用户
     suite = suite_repo.get_by_suite_id(request.suite_id)
-    if not suite:
+    if not suite or suite.user_id != user_id:
         raise HTTPException(status_code=404, detail=f"套件不存在: {request.suite_id}")
     
     # 生成唯一的运行ID
@@ -401,8 +420,10 @@ async def create_test_run(request: TestRunCreateRequest, session: Session = Depe
     run = TestRunEntity(
         run_id=run_id,
         suite_id=request.suite_id,
+        user_id=user_id,
         environment=request.environment,
         executor=request.executor,
+        status=Status.PENDING,
         created_at=datetime.now()
     )
     
@@ -412,14 +433,78 @@ async def create_test_run(request: TestRunCreateRequest, session: Session = Depe
     return result.to_dict()
 
 
+@router.get("/runs/{run_id}", response_model=Dict[str, Any])
+async def get_test_run_detail(
+    run_id: str,
+    user_id: str = Depends(get_current_user_id),
+    session: Session = Depends(get_session)
+):
+    """获取测试运行详情（含执行明细），仅限本人"""
+    repo = TestRunRepository(session)
+    run = repo.get_by_run_id(run_id)
+    if not run or run.user_id != user_id:
+        raise HTTPException(status_code=404, detail=f"测试运行不存在: {run_id}")
+
+    execution_repo = TestExecutionRepository(session)
+    data = run.to_dict()
+    data["executions"] = [item.to_dict() for item in execution_repo.find_by_run(run_id)]
+    return data
+
+
+@router.post("/runs/{run_id}/finish", response_model=Dict[str, Any])
+async def finish_test_run(
+    run_id: str,
+    user_id: str = Depends(get_current_user_id),
+    session: Session = Depends(get_session)
+):
+    """结束测试运行：标记完成并结算耗时"""
+    repo = TestRunRepository(session)
+    run = repo.get_by_run_id(run_id)
+    if not run or run.user_id != user_id:
+        raise HTTPException(status_code=404, detail=f"测试运行不存在: {run_id}")
+
+    run.status = Status.COMPLETED
+    run.end_time = datetime.now()
+    if run.start_time:
+        run.duration = (run.end_time - run.start_time).total_seconds()
+    repo.update(run)
+    safe_commit(session)
+
+    return run.to_dict()
+
+
+@router.post("/runs/{run_id}/import-junit", response_model=Dict[str, Any])
+async def import_test_run_junit(
+    run_id: str,
+    file: UploadFile = File(..., description="JUnit XML 结果文件"),
+    executor: Optional[str] = Form(None, description="执行人员"),
+    user_id: str = Depends(get_current_user_id),
+    session: Session = Depends(get_session)
+):
+    """导入 JUnit XML 执行结果：按 test_id 精确匹配用例，重复用例覆盖旧记录"""
+    run = TestRunRepository(session).get_by_run_id(run_id)
+    if not run or run.user_id != user_id:
+        raise HTTPException(status_code=404, detail=f"测试运行不存在: {run_id}")
+
+    content = await file.read(MAX_JUNIT_BYTES + 1)
+    try:
+        summary = import_junit_xml(session, user_id, run, content, executor=executor)
+    except TestRunImportError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    safe_commit(session)
+    return summary
+
+
 # 测试执行接口
 @router.get("/executions", response_model=List[Dict[str, Any]])
 async def get_test_executions(
     test_id: Optional[str] = Query(None, description="测试用例ID"),
     run_id: Optional[str] = Query(None, description="测试运行ID"),
+    user_id: str = Depends(get_current_user_id),
     session: Session = Depends(get_session)
 ):
-    """获取测试执行记录列表"""
+    """获取当前用户的测试执行记录列表"""
     repo = TestExecutionRepository(session)
     
     if test_id:
@@ -427,26 +512,30 @@ async def get_test_executions(
     elif run_id:
         executions = repo.find_by_run(run_id)
     else:
-        executions = repo.get_all()
+        executions = repo.find_by_user(user_id)
     
-    return [execution.to_dict() for execution in executions]
+    return [execution.to_dict() for execution in executions if execution.user_id == user_id]
 
 
 @router.post("/executions", response_model=Dict[str, Any])
-async def create_test_execution(request: TestExecutionCreateRequest, session: Session = Depends(get_session)):
-    """创建测试执行记录"""
+async def create_test_execution(
+    request: TestExecutionCreateRequest,
+    user_id: str = Depends(get_current_user_id),
+    session: Session = Depends(get_session)
+):
+    """创建测试执行记录，并同步刷新所属运行批次的统计"""
     repo = TestExecutionRepository(session)
     test_repo = TestCaseRepository(session)
     run_repo = TestRunRepository(session)
     
-    # 验证测试用例是否存在
+    # 验证测试用例存在且属于当前用户
     test_case = test_repo.get_by_test_id(request.test_id)
-    if not test_case:
+    if not test_case or test_case.user_id != user_id:
         raise HTTPException(status_code=404, detail=f"测试用例不存在: {request.test_id}")
     
-    # 验证测试运行是否存在
+    # 验证测试运行存在且属于当前用户
     run = run_repo.get_by_run_id(request.run_id)
-    if not run:
+    if not run or run.user_id != user_id:
         raise HTTPException(status_code=404, detail=f"测试运行不存在: {request.run_id}")
     
     # 验证状态
@@ -461,7 +550,8 @@ async def create_test_execution(request: TestExecutionCreateRequest, session: Se
         execution_id=execution_id,
         test_id=request.test_id,
         run_id=request.run_id,
-        status=request.status,
+        user_id=user_id,
+        status=request.status.lower(),
         actual_result=request.actual_result,
         error_message=request.error_message,
         screenshot_path=request.screenshot_path,
@@ -471,6 +561,10 @@ async def create_test_execution(request: TestExecutionCreateRequest, session: Se
     )
     
     result = repo.create(execution)
+
+    # 同步运行批次统计
+    recalculate_run_stats(session, run)
+
     safe_commit(session)
     
     return result.to_dict()
@@ -572,7 +666,7 @@ def _renumber_all_user_cases(session: Session, user_id: str) -> int:
                 text("UPDATE test_cases SET test_id = :new_id, updated_at = :now WHERE test_id = :old_id AND user_id = :uid"),
                 {"new_id": temp_id, "old_id": old_id, "now": now, "uid": user_id}
             )
-            for table in ["test_case_audits", "suite_case_relations", "test_executions"]:
+            for table in ["test_case_audits", "test_case_versions", "suite_case_relations", "test_executions"]:
                 session.execute(
                     text(f"UPDATE {table} SET test_id = :new_id WHERE test_id = :old_id"),
                     {"new_id": temp_id, "old_id": old_id}
@@ -584,7 +678,7 @@ def _renumber_all_user_cases(session: Session, user_id: str) -> int:
                 text("UPDATE test_cases SET test_id = :new_id, updated_at = :now WHERE test_id = :old_id AND user_id = :uid"),
                 {"new_id": final_id, "old_id": temp_id, "now": now, "uid": user_id}
             )
-            for table in ["test_case_audits", "suite_case_relations", "test_executions"]:
+            for table in ["test_case_audits", "test_case_versions", "suite_case_relations", "test_executions"]:
                 session.execute(
                     text(f"UPDATE {table} SET test_id = :new_id WHERE test_id = :old_id"),
                     {"new_id": final_id, "old_id": temp_id}
@@ -601,8 +695,7 @@ def _renumber_all_user_cases(session: Session, user_id: str) -> int:
 def _invalidate_library_cache(user_id: str):
     """清除用户测试用例库缓存"""
     try:
-        cache_service = get_redis_cache_service()
-        cache_service.invalidate_user_cache(user_id)
+        get_redis().delete_pattern(f"testcase:user:{user_id}:*")
     except Exception as e:
         logger.warning(f"清除缓存失败: {str(e)}")
 
@@ -786,6 +879,10 @@ async def create_library_test_case(
     # 清除缓存
     _invalidate_library_cache(user_id)
 
+    # 记录初始版本快照
+    TestCaseVersionService(session).record(result, "create", username)
+    safe_commit(session)
+
     logger.info(f"用户 {user_id} 创建测试用例: {test_id}")
     return result.to_dict()
 
@@ -917,6 +1014,9 @@ async def update_library_test_case(
     case.updated_at = datetime.now()
 
     session.flush()
+
+    # 记录版本快照
+    TestCaseVersionService(session).record(case, "update", username)
 
     # 记录审计日志
     new_data = case.to_dict()
@@ -1088,6 +1188,9 @@ async def delete_library_test_case(
 
     session.flush()
 
+    # 记录删除前快照
+    TestCaseVersionService(session).record(case, "delete", username)
+
     # 记录审计日志
     audit_service.log_delete(
         test_id=case.test_id,
@@ -1140,6 +1243,11 @@ async def hard_delete_library_test_case(
         # 1. 删除关联的审计日志
         session.query(TestCaseAuditEntity).filter(
             TestCaseAuditEntity.test_id == deleted_test_id
+        ).delete(synchronize_session=False)
+
+        # 1.1 删除关联的版本快照
+        session.query(TestCaseVersionEntity).filter(
+            TestCaseVersionEntity.test_id == deleted_test_id
         ).delete(synchronize_session=False)
 
         # 2. 删除关联的执行记录
@@ -1673,6 +1781,66 @@ async def get_library_test_case_history(
     return history
 
 
+def _get_user_case_or_404(session: Session, case_id: int, user_id: str) -> TestCaseEntity:
+    """按主键获取当前用户的用例，不存在或越权统一 404"""
+    case = session.query(TestCaseEntity).filter(
+        and_(
+            TestCaseEntity.id == case_id,
+            TestCaseEntity.user_id == user_id
+        )
+    ).first()
+    if not case:
+        raise HTTPException(status_code=404, detail="测试用例不存在或无权访问")
+    return case
+
+
+@router.get("/library/{case_id}/versions", response_model=List[Dict[str, Any]])
+async def list_library_case_versions(
+    case_id: int,
+    user_id: str = Depends(get_current_user_id),
+    session: Session = Depends(get_session)
+):
+    """获取用例版本列表（按版本号升序，不含快照内容）"""
+    case = _get_user_case_or_404(session, case_id, user_id)
+    return TestCaseVersionService(session).list_versions(case.test_id)
+
+
+@router.get("/library/{case_id}/versions/{version}", response_model=Dict[str, Any])
+async def get_library_case_version(
+    case_id: int,
+    version: int,
+    user_id: str = Depends(get_current_user_id),
+    session: Session = Depends(get_session)
+):
+    """获取指定版本的完整快照"""
+    case = _get_user_case_or_404(session, case_id, user_id)
+    row = TestCaseVersionService(session).get_version(case.test_id, version)
+    if not row:
+        raise HTTPException(status_code=404, detail=f"版本不存在: {version}")
+    return row.to_dict()
+
+
+@router.post("/library/{case_id}/versions/{version}/rollback", response_model=Dict[str, Any])
+async def rollback_library_case_version(
+    case_id: int,
+    version: int,
+    user_id: str = Depends(get_current_user_id),
+    user_data: Dict = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """回滚到指定版本：恢复业务字段并生成新版本"""
+    case = _get_user_case_or_404(session, case_id, user_id)
+    service = TestCaseVersionService(session)
+    try:
+        result = service.rollback(case, version, user_data.get("username", user_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+    safe_commit(session)
+    _invalidate_library_cache(user_id)
+    return result
+
+
 # ==================== 测试用例草稿管理 API ====================
 
 class TestCaseDraftRequest(BaseModel):
@@ -1781,9 +1949,10 @@ async def get_test_cases(
     test_type: Optional[str] = Query(None, description="测试类型"),
     priority: Optional[str] = Query(None, description="优先级"),
     keyword: Optional[str] = Query(None, description="搜索关键词"),
+    user_id: str = Depends(get_current_user_id),
     session: Session = Depends(get_session)
 ):
-    """获取测试用例列表"""
+    """获取测试用例列表（仅返回当前用户数据）"""
     repo = TestCaseRepository(session)
     
     if keyword:
@@ -1805,16 +1974,20 @@ async def get_test_cases(
     else:
         cases = repo.get_all()
     
-    return [case.to_dict() for case in cases]
+    return [case.to_dict() for case in cases if case.user_id == user_id]
 
 
 @router.get("/{case_id}", response_model=Dict[str, Any])
-async def get_test_case(case_id: int, session: Session = Depends(get_session)):
+async def get_test_case(
+    case_id: int,
+    user_id: str = Depends(get_current_user_id),
+    session: Session = Depends(get_session)
+):
     """获取单个测试用例"""
     repo = TestCaseRepository(session)
     case = repo.get_by_id(case_id)
     
-    if not case:
+    if not case or case.user_id != user_id:
         raise HTTPException(status_code=404, detail="测试用例不存在")
     
     return case.to_dict()
@@ -1870,17 +2043,26 @@ async def create_test_case(
     
     result = repo.create(case)
     safe_commit(session)
-    
+
+    # 记录初始版本快照
+    TestCaseVersionService(session).record(result, "create", user_id)
+    safe_commit(session)
+
     return result.to_dict()
 
 
 @router.put("/{case_id}", response_model=Dict[str, Any])
-async def update_test_case(case_id: int, request: TestCaseUpdateRequest, session: Session = Depends(get_session)):
+async def update_test_case(
+    case_id: int,
+    request: TestCaseUpdateRequest,
+    user_id: str = Depends(get_current_user_id),
+    session: Session = Depends(get_session)
+):
     """更新测试用例"""
     repo = TestCaseRepository(session)
     case = repo.get_by_id(case_id)
     
-    if not case:
+    if not case or case.user_id != user_id:
         raise HTTPException(status_code=404, detail="测试用例不存在")
     
     # 更新字段
@@ -1924,6 +2106,14 @@ async def update_test_case(case_id: int, request: TestCaseUpdateRequest, session
         case.test_data = request.test_data
     if request.expected_result:
         case.expected_result = request.expected_result
+    if request.case_no:
+        case.case_no = request.case_no
+    if request.main_function is not None:
+        case.main_function = request.main_function
+    if request.sub_function is not None:
+        case.sub_function = request.sub_function
+    if request.test_result is not None:
+        case.test_result = request.test_result
     if request.is_automated is not None:
         case.is_automated = request.is_automated
     if request.automation_code:
@@ -1936,16 +2126,28 @@ async def update_test_case(case_id: int, request: TestCaseUpdateRequest, session
         case.tags = request.tags
     
     case.updated_at = datetime.now()
+    case.version = (case.version or 1) + 1
     result = repo.update(case)
     safe_commit(session)
-    
+
+    # 记录更新后快照
+    TestCaseVersionService(session).record(result, "update", user_id)
+    safe_commit(session)
+
     return result.to_dict()
 
 
 @router.delete("/{case_id}", response_model=Dict[str, bool])
-async def delete_test_case(case_id: int, session: Session = Depends(get_session)):
+async def delete_test_case(
+    case_id: int,
+    user_id: str = Depends(get_current_user_id),
+    session: Session = Depends(get_session)
+):
     """删除测试用例（软删除）"""
     repo = TestCaseRepository(session)
+    case = repo.get_by_id(case_id)
+    if not case or case.user_id != user_id:
+        raise HTTPException(status_code=404, detail="测试用例不存在")
     
     if not repo.delete(case_id):
         raise HTTPException(status_code=404, detail="测试用例不存在")
@@ -1955,9 +2157,16 @@ async def delete_test_case(case_id: int, session: Session = Depends(get_session)
 
 
 @router.post("/{case_id}/restore", response_model=Dict[str, bool])
-async def restore_test_case(case_id: int, session: Session = Depends(get_session)):
+async def restore_test_case(
+    case_id: int,
+    user_id: str = Depends(get_current_user_id),
+    session: Session = Depends(get_session)
+):
     """恢复已删除的测试用例"""
     repo = TestCaseRepository(session)
+    case = session.query(TestCaseEntity).filter(TestCaseEntity.id == case_id).first()
+    if not case or case.user_id != user_id:
+        raise HTTPException(status_code=404, detail="未找到已删除的测试用例")
     
     if not repo.restore(case_id):
         raise HTTPException(status_code=404, detail="未找到已删除的测试用例")

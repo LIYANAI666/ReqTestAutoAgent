@@ -6,7 +6,7 @@ class FakeGraphService:
     def __init__(self):
         self.states = {}
 
-    def start(self, requirement_text="", user_id="", file_path=""):
+    def start(self, requirement_text="", user_id="", file_path="", **kwargs):
         task_id = "GR-TEST-1"
         self.states[task_id] = {
             "task_id": task_id,

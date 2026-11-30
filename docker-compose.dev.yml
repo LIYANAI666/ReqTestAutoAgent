@@ -13,8 +13,13 @@ services:
       - DATABASE_URL=postgresql://postgres:postgres@db:5432/reqtestagent_dev
       - REDIS_URL=redis://redis:6379/0
       - LOG_LEVEL=DEBUG
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - DEBUG=True
       - TESTING=True
+      - SECRET_KEY=${SECRET_KEY:-dev-secret-key}
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_MODEL=${LLM_MODEL:-gpt-4o-mini}
+      - LLM_BASE_URL=${LLM_BASE_URL:-}
+      - LLM_VISION_MODEL=${LLM_VISION_MODEL:-qwen-vl-plus}
     depends_on:
       - db
       - redis

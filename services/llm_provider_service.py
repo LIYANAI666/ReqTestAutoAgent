@@ -14,6 +14,7 @@ import requests
 from cryptography.fernet import Fernet, InvalidToken
 
 from config.settings import settings
+from utils.network_guard import UnsafeUrlError, validate_outbound_url
 
 # 提供商预设（前端左侧列表使用，仅代表可配置类型，不代表已连接）
 PROVIDER_PRESETS: List[Dict[str, Any]] = [
@@ -135,6 +136,8 @@ class LLMProviderService:
         api_key = (payload.get("api_key") or "").strip()
         if not api_key:
             raise ValueError("API Key 不能为空")
+        effective_base_url = payload.get("base_url") or (_preset(provider) or {}).get("base_url", "")
+        self._validate_base_url(effective_base_url)
 
         with session_scope() as session:
             if payload.get("is_default"):
@@ -145,7 +148,7 @@ class LLMProviderService:
                 user_id=user_id,
                 name=payload.get("name") or provider,
                 provider=provider,
-                base_url=payload.get("base_url") or (_preset(provider) or {}).get("base_url", ""),
+                base_url=effective_base_url,
                 model_name=payload.get("model_name") or "",
                 api_key_encrypted=self.encrypt_key(api_key),
                 key_mask=self.mask_key(api_key),
@@ -180,6 +183,7 @@ class LLMProviderService:
             if payload.get("provider") is not None:
                 entity.provider = payload["provider"]
             if payload.get("base_url") is not None:
+                self._validate_base_url(payload["base_url"])
                 entity.base_url = payload["base_url"]
             if payload.get("model_name") is not None:
                 entity.model_name = payload["model_name"]
@@ -253,7 +257,19 @@ class LLMProviderService:
                     "latency_ms": None,
                 }
             else:
-                result = self._probe(base_url, api_key, model_name)
+                try:
+                    validate_outbound_url(
+                        base_url,
+                        allow_private=settings.ALLOW_PRIVATE_LLM_ENDPOINTS,
+                    )
+                except UnsafeUrlError as exc:
+                    result = {
+                        "status": "failed",
+                        "message": str(exc),
+                        "latency_ms": None,
+                    }
+                else:
+                    result = self._probe(base_url, api_key, model_name)
 
             entity.last_test_status = result["status"]
             entity.last_test_message = result["message"]
@@ -264,6 +280,17 @@ class LLMProviderService:
 
             result["tested_at"] = entity.last_tested_at.isoformat()
             return result
+
+    @staticmethod
+    def _validate_base_url(base_url: str) -> None:
+        """保存前校验 Base URL，阻止内网/本机地址（SSRF）。"""
+        if not base_url:
+            return
+        validate_outbound_url(
+            base_url,
+            allow_private=settings.ALLOW_PRIVATE_LLM_ENDPOINTS,
+            resolve=False,
+        )
 
     @staticmethod
     def _probe(base_url: str, api_key: str, model_name: str) -> Dict[str, Any]:

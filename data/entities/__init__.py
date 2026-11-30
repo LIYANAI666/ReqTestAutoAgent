@@ -22,7 +22,7 @@ from data.entities.workflow_entity import (
     WorkflowTestCaseEntity,
 )
 from data.entities.mindmap_version_entity import MindMapVersionEntity
-from data.entities.llm_provider_entity import LLMProviderConfigEntity
+from data.entities.llm_provider_entity import LLMProviderConfigEntity, LLMTaskModelEntity
 
 __all__ = [
     "UserEntity",
@@ -44,4 +44,5 @@ __all__ = [
     "WorkflowTestCaseEntity",
     "MindMapVersionEntity",
     "LLMProviderConfigEntity",
+    "LLMTaskModelEntity",
 ]

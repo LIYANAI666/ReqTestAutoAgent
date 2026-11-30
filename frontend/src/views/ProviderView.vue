@@ -18,9 +18,11 @@ import {
   type ProviderCatalogItem,
   type ProviderConfig,
   type ProviderPayload,
-  type ProviderTestResult
+  type ProviderTestResult,
+  type TaskModelMap
 } from '@/api/llm'
 import { formatDateTime } from '@/utils/format'
+import { TASK_KEYS, buildTaskPayload, collectModelOptions } from '@/utils/taskModels'
 import { t } from '@/i18n'
 
 const catalog = ref<ProviderCatalogItem[]>([])
@@ -45,6 +47,51 @@ const form = reactive({
 })
 
 const selectedConfig = computed(() => configs.value.find((item) => item.config_id === selectedId.value) || null)
+
+/* ===== 任务模型：用户级覆盖，留空回退全局/默认模型 ===== */
+const taskLabels: Record<string, string> = {
+  analysis: 'models.taskModels.analysis',
+  generation: 'models.taskModels.generation',
+  vision: 'models.taskModels.vision'
+}
+
+const taskModels = reactive<TaskModelMap>({ analysis: '', generation: '', vision: '' })
+const effectiveTaskModels = ref<TaskModelMap>({})
+const taskModelsLoading = ref(false)
+const taskSaving = ref(false)
+
+const modelOptions = computed(() => collectModelOptions(configs.value))
+
+async function loadTaskModels() {
+  taskModelsLoading.value = true
+  try {
+    const res = await llmApi.getTaskModels()
+    for (const key of TASK_KEYS) {
+      taskModels[key] = res.data.task_models[key] || ''
+    }
+    effectiveTaskModels.value = res.data.effective || {}
+  } catch {
+    // 任务模型读取失败不阻断模型配置主流程
+  } finally {
+    taskModelsLoading.value = false
+  }
+}
+
+async function saveTaskModels() {
+  taskSaving.value = true
+  try {
+    const res = await llmApi.saveTaskModels(buildTaskPayload(taskModels))
+    for (const key of TASK_KEYS) {
+      taskModels[key] = res.data.task_models[key] || ''
+    }
+    ElMessage.success(t('models.taskModels.saved'))
+    await loadTaskModels()
+  } catch (error) {
+    ElMessage.error(resolveError(error, t('common.error')))
+  } finally {
+    taskSaving.value = false
+  }
+}
 
 const statusMeta = computed(() => {
   const config = selectedConfig.value
@@ -89,6 +136,7 @@ async function loadAll() {
     if (!selectedId.value && configs.value.length > 0) {
       selectConfig(configs.value[0])
     }
+    await loadTaskModels()
   } catch (error) {
     loadError.value = resolveError(error, t('common.error'))
   } finally {
@@ -466,6 +514,43 @@ onMounted(async () => {
       </AppCard>
     </div>
 
+    <!-- 任务模型：按任务覆盖模型名，留空表示跟随默认模型 -->
+    <AppCard class="task-models-card" :title="t('models.taskModels.title')">
+      <template #extra>
+        <span class="task-models-hint">{{ t('models.taskModels.hint') }}</span>
+      </template>
+      <div v-loading="taskModelsLoading" class="task-models-grid">
+        <div v-for="key in TASK_KEYS" :key="key" class="task-model-item">
+          <label class="task-model-label">{{ t(taskLabels[key]) }}</label>
+          <el-select
+            v-model="taskModels[key]"
+            clearable
+            filterable
+            allow-create
+            default-first-option
+            :placeholder="t('models.taskModels.placeholder')"
+          >
+            <el-option v-for="model in modelOptions" :key="model" :label="model" :value="model" />
+          </el-select>
+          <span class="task-model-effective">
+            {{
+              effectiveTaskModels[key]
+                ? t('models.taskModels.effective', { model: effectiveTaskModels[key] })
+                : t('models.taskModels.defaultModel')
+            }}
+          </span>
+        </div>
+      </div>
+      <template #footer>
+        <div class="form-actions">
+          <span class="task-models-hint">{{ t('models.taskModels.priority') }}</span>
+          <el-button type="primary" :loading="taskSaving" @click="saveTaskModels">
+            {{ taskSaving ? t('models.saving') : t('models.taskModels.save') }}
+          </el-button>
+        </div>
+      </template>
+    </AppCard>
+
     <p class="demo-note">{{ t('models.demoNote') }}</p>
   </div>
 </template>
@@ -487,6 +572,40 @@ onMounted(async () => {
   grid-template-columns: 330px minmax(0, 1fr);
   gap: 16px;
   align-items: start;
+}
+
+.task-models-card {
+  margin-top: 16px;
+}
+
+.task-models-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.task-model-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.task-model-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--rt-text);
+}
+
+.task-model-effective,
+.task-models-hint {
+  font-size: 12px;
+  color: var(--rt-text-muted, #94a3b8);
+}
+
+@media (max-width: 900px) {
+  .task-models-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .models-side {

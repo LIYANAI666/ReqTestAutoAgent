@@ -9,6 +9,10 @@ set -e
 
 PROJECT_DIR="/opt/ReqTestAutoAgent"
 
+# 管理员账号由环境变量注入，禁止在脚本中保存明文口令
+: "${DEPLOY_ADMIN_USER:?请先设置环境变量 DEPLOY_ADMIN_USER}"
+: "${DEPLOY_ADMIN_PASSWORD:?请先设置环境变量 DEPLOY_ADMIN_PASSWORD}"
+
 echo "========================================"
 echo "  ReqTestAutoAgent ECS 部署 (直接替换)"
 echo "  时间: $(date '+%Y-%m-%d %H:%M:%S')"
@@ -50,7 +54,7 @@ echo "[4/4] 测试批量导入接口..."
 # 先登录获取 token
 TOKEN=$(curl -s -X POST http://127.0.0.1:8000/api/v1/auth/login \
     -H "Content-Type: application/json" \
-    -d '{"username":"admin","password":"admin123"}' | python3 -c "import sys,json; print(json.load(sys.stdin)['data']['token'])")
+    -d "{\"username\":\"${DEPLOY_ADMIN_USER}\",\"password\":\"${DEPLOY_ADMIN_PASSWORD}\"}" | python3 -c "import sys,json; print(json.load(sys.stdin)['data']['token'])")
 
 # 测试批量导入
 RESULT=$(curl -s -X POST http://127.0.0.1:8000/api/v1/testcases/library/batch \

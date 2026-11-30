@@ -12,8 +12,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_
 
 from api.dependencies import get_current_user_id
+from core.models.base import Priority
 from data import session_scope
-from data.entities.workflow_entity import WorkflowTestCaseEntity
+from data.entities.testcase_entity import TestCaseEntity
 
 router = APIRouter(prefix="/api/v1/workflow/cases", tags=["工作流-用例管理"])
 
@@ -32,8 +33,10 @@ class BatchDeleteRequest(BaseModel):
     ids: List[int] = Field(default_factory=list)
 
 
-def _to_payload(row: WorkflowTestCaseEntity) -> Dict[str, Any]:
-    return row.to_dict()
+def _to_payload(row: TestCaseEntity) -> Dict[str, Any]:
+    data = row.to_dict()
+    data["needs_review"] = bool(row.needs_update)
+    return data
 
 
 @router.get("", summary="查询测试用例列表")
@@ -49,26 +52,26 @@ def list_cases(
     user_id: str = Depends(get_current_user_id),
 ) -> Dict[str, Any]:
     with session_scope() as session:
-        query = session.query(WorkflowTestCaseEntity).filter_by(user_id=user_id)
+        query = session.query(TestCaseEntity).filter_by(user_id=user_id)
         if analysis_id:
-            query = query.filter(WorkflowTestCaseEntity.analysis_id == analysis_id)
+            query = query.filter(TestCaseEntity.analysis_id == analysis_id)
         if keyword:
             query = query.filter(or_(
-                WorkflowTestCaseEntity.title.like(f"%{keyword}%"),
-                WorkflowTestCaseEntity.case_no.like(f"%{keyword}%"),
+                TestCaseEntity.title.like(f"%{keyword}%"),
+                TestCaseEntity.case_no.like(f"%{keyword}%"),
             ))
         if priority:
-            query = query.filter(WorkflowTestCaseEntity.priority == priority)
+            query = query.filter(TestCaseEntity.priority == priority)
         if test_point_id:
-            query = query.filter(WorkflowTestCaseEntity.test_point_id == test_point_id)
+            query = query.filter(TestCaseEntity.test_point_id == test_point_id)
         if needs_review is not None:
-            query = query.filter(WorkflowTestCaseEntity.needs_review == needs_review)
+            query = query.filter(TestCaseEntity.needs_update == needs_review)
         if not include_deleted:
-            query = query.filter(WorkflowTestCaseEntity.is_deleted.is_(False))
+            query = query.filter(TestCaseEntity.is_deleted.is_(False))
 
         total = query.count()
         rows = (
-            query.order_by(WorkflowTestCaseEntity.id.asc())
+            query.order_by(TestCaseEntity.id.asc())
             .offset((page - 1) * page_size)
             .limit(page_size)
             .all()
@@ -88,7 +91,7 @@ def update_case(
     user_id: str = Depends(get_current_user_id),
 ) -> Dict[str, Any]:
     with session_scope() as session:
-        row = session.query(WorkflowTestCaseEntity).filter_by(id=case_id, user_id=user_id).first()
+        row = session.query(TestCaseEntity).filter_by(id=case_id, user_id=user_id).first()
         if not row or row.is_deleted:
             raise HTTPException(status_code=404, detail=f"用例不存在: {case_id}")
 
@@ -97,6 +100,13 @@ def update_case(
             raise HTTPException(status_code=400, detail="没有需要修改的字段")
         if "priority" in data and data["priority"] not in ("P0", "P1", "P2", "P3"):
             raise HTTPException(status_code=400, detail="priority 只能是 P0/P1/P2/P3")
+        if "needs_review" in data:
+            data["needs_update"] = data.pop("needs_review")
+        if "priority" in data:
+            data["priority"] = Priority(data["priority"])
+        if "preconditions" in data and isinstance(data["preconditions"], str):
+            text = data["preconditions"].strip()
+            data["preconditions"] = [text] if text else []
 
         for field, value in data.items():
             setattr(row, field, value)
@@ -110,7 +120,7 @@ def delete_case(
     user_id: str = Depends(get_current_user_id),
 ) -> Dict[str, Any]:
     with session_scope() as session:
-        row = session.query(WorkflowTestCaseEntity).filter_by(id=case_id, user_id=user_id).first()
+        row = session.query(TestCaseEntity).filter_by(id=case_id, user_id=user_id).first()
         if not row or row.is_deleted:
             raise HTTPException(status_code=404, detail=f"用例不存在: {case_id}")
         row.is_deleted = True
@@ -128,11 +138,11 @@ def batch_delete_cases(
 
     with session_scope() as session:
         updated = (
-            session.query(WorkflowTestCaseEntity)
+            session.query(TestCaseEntity)
             .filter(
-                WorkflowTestCaseEntity.id.in_(payload.ids),
-                WorkflowTestCaseEntity.user_id == user_id,
-                WorkflowTestCaseEntity.is_deleted.is_(False),
+                TestCaseEntity.id.in_(payload.ids),
+                TestCaseEntity.user_id == user_id,
+                TestCaseEntity.is_deleted.is_(False),
             )
             .update({"is_deleted": True, "deleted_at": datetime.utcnow()}, synchronize_session=False)
         )

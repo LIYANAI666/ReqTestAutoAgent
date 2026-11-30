@@ -5,6 +5,20 @@ import Components from 'unplugin-vue-components/vite'
 import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 import { resolve } from 'path'
 
+// E2E 时后端端口与本地开发不同，通过环境变量覆盖
+const proxyTarget = process.env.VITE_PROXY_TARGET || 'http://localhost:8000'
+
+const proxy = {
+  '/api': {
+    target: proxyTarget,
+    changeOrigin: true
+  },
+  '/health': {
+    target: proxyTarget,
+    changeOrigin: true
+  }
+}
+
 export default defineConfig({
   plugins: [
     vue(),
@@ -24,16 +38,12 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 5173,
-    proxy: {
-      '/api': {
-        target: 'http://localhost:8000',
-        changeOrigin: true
-      },
-      '/health': {
-        target: 'http://localhost:8000',
-        changeOrigin: true
-      }
-    }
+    proxy
+  },
+  preview: {
+    host: '127.0.0.1',
+    port: 4173,
+    proxy
   },
   build: {
     rollupOptions: {

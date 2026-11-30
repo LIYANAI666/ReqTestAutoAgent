@@ -16,6 +16,8 @@ router = APIRouter(prefix="/api/v1/workflow/graph", tags=["工作流-人工审�
 class GraphStartRequest(BaseModel):
     requirement_text: str = Field(default="", description="需求文本")
     file_path: str = Field(default="", description="需求文件路径（与 requirement_text 二选一）")
+    project_id: str = Field(default="", description="归属项目ID（可选）")
+    requirement_id: str = Field(default="", description="归属需求ID（可选）")
 
 
 class GraphConfirmRequest(BaseModel):
@@ -24,9 +26,12 @@ class GraphConfirmRequest(BaseModel):
     comment: str = Field(default="", description="审核意见")
 
 
-def _require_task(service: GraphWorkflowService, task_id: str) -> Dict[str, Any]:
+def _require_task(service: GraphWorkflowService, task_id: str, user_id: str) -> Dict[str, Any]:
+    """确认任务存在且属于当前用户；他人的任务一律按不存在处理。"""
     state = service.get_status(task_id)
     if state.get("status") == "not_found":
+        raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
+    if state.get("user_id") and state["user_id"] != user_id:
         raise HTTPException(status_code=404, detail=f"任务不存在: {task_id}")
     return state
 
@@ -44,6 +49,8 @@ def start_graph_workflow(
         requirement_text=payload.requirement_text,
         user_id=user_id,
         file_path=payload.file_path,
+        project_id=payload.project_id,
+        requirement_id=payload.requirement_id,
     )
 
 
@@ -53,7 +60,7 @@ def get_graph_workflow(
     user_id: str = Depends(get_current_user_id),
     service: GraphWorkflowService = Depends(get_graph_service),
 ) -> Dict[str, Any]:
-    return _require_task(service, task_id)
+    return _require_task(service, task_id, user_id)
 
 
 @router.post("/{task_id}/confirm", summary="确认为脑图并恢复执行")
@@ -63,7 +70,7 @@ def confirm_graph_workflow(
     user_id: str = Depends(get_current_user_id),
     service: GraphWorkflowService = Depends(get_graph_service),
 ) -> Dict[str, Any]:
-    state = _require_task(service, task_id)
+    state = _require_task(service, task_id, user_id)
     if state.get("stage") != "mindmap_review":
         raise HTTPException(
             status_code=409,
@@ -89,5 +96,5 @@ def cancel_graph_workflow(
     user_id: str = Depends(get_current_user_id),
     service: GraphWorkflowService = Depends(get_graph_service),
 ) -> Dict[str, Any]:
-    _require_task(service, task_id)
+    _require_task(service, task_id, user_id)
     return service.cancel(task_id)

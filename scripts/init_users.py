@@ -94,18 +94,19 @@ def init_default_users():
     session = Session()
     
     try:
-        # 创建默认管理员用户
+        # 管理员口令从环境变量读取，未配置则跳过创建
+        admin_password = os.environ.get("INIT_ADMIN_PASSWORD", "")
         admin_user = session.query(UserEntity).filter(
             UserEntity.username == "admin",
             UserEntity.is_deleted == False
         ).first()
         
-        if not admin_user:
+        if not admin_user and admin_password:
             print("创建默认管理员用户...")
             admin = UserEntity()
             admin.user_id = f"U-{str(uuid4())[:8].upper()}"
             admin.username = "admin"
-            admin.password_hash = hash_password("admin123")
+            admin.password_hash = hash_password(admin_password)
             admin.email = "admin@testagent.com"
             admin.nickname = "管理员"
             admin.real_name = "系统管理员"
@@ -116,22 +117,25 @@ def init_default_users():
             
             session.add(admin)
             session.commit()
-            print("管理员用户创建成功: username=admin, password=admin123")
-        else:
+            print("管理员用户创建成功: username=admin")
+        elif admin_user:
             print("管理员用户已存在")
+        else:
+            print("[SKIP] 未设置环境变量 INIT_ADMIN_PASSWORD，跳过管理员用户创建")
         
         # 创建测试用户
         test_user = session.query(UserEntity).filter(
             UserEntity.username == "test",
             UserEntity.is_deleted == False
         ).first()
+        test_password = os.environ.get("INIT_PASSWORD_TEST", "")
         
-        if not test_user:
+        if not test_user and test_password:
             print("创建测试用户...")
             test = UserEntity()
             test.user_id = f"U-{str(uuid4())[:8].upper()}"
             test.username = "test"
-            test.password_hash = hash_password("test123")
+            test.password_hash = hash_password(test_password)
             test.email = "test@testagent.com"
             test.nickname = "测试用户"
             test.real_name = "测试员"
@@ -142,20 +146,27 @@ def init_default_users():
             
             session.add(test)
             session.commit()
-            print("测试用户创建成功: username=test, password=test123")
-        else:
+            print("测试用户创建成功: username=test")
+        elif test_user:
             print("测试用户已存在")
+        else:
+            print("[SKIP] 未设置环境变量 INIT_PASSWORD_TEST，跳过测试用户创建")
         
-        # 预定义测试账号列表
+        # 预定义测试账号列表（口令从 INIT_PASSWORD_<大写用户名> 读取，禁止硬编码）
         test_accounts = [
-            {"username": "tester1", "password": "Test@123", "nickname": "测试工程师A", "real_name": "张三", "department": "质量保障部", "email": "tester1@testagent.com", "role": "user"},
-            {"username": "tester2", "password": "Test@123", "nickname": "测试工程师B", "real_name": "李四", "department": "质量保障部", "email": "tester2@testagent.com", "role": "user"},
-            {"username": "devlead", "password": "Dev@123", "nickname": "开发组长", "real_name": "王五", "department": "研发部", "email": "devlead@testagent.com", "role": "user"},
-            {"username": "pmuser", "password": "Pm@123", "nickname": "产品经理", "real_name": "赵六", "department": "产品部", "email": "pmuser@testagent.com", "role": "user"},
-            {"username": "ops", "password": "Ops@123", "nickname": "运维工程师", "real_name": "孙七", "department": "运维部", "email": "ops@testagent.com", "role": "user"},
+            {"username": "tester1", "nickname": "测试工程师A", "real_name": "张三", "department": "质量保障部", "email": "tester1@testagent.com", "role": "user"},
+            {"username": "tester2", "nickname": "测试工程师B", "real_name": "李四", "department": "质量保障部", "email": "tester2@testagent.com", "role": "user"},
+            {"username": "devlead", "nickname": "开发组长", "real_name": "王五", "department": "研发部", "email": "devlead@testagent.com", "role": "user"},
+            {"username": "pmuser", "nickname": "产品经理", "real_name": "赵六", "department": "产品部", "email": "pmuser@testagent.com", "role": "user"},
+            {"username": "ops", "nickname": "运维工程师", "real_name": "孙七", "department": "运维部", "email": "ops@testagent.com", "role": "user"},
         ]
         
         for acc in test_accounts:
+            env_key = f"INIT_PASSWORD_{acc['username'].upper()}"
+            password = os.environ.get(env_key, "")
+            if not password:
+                print(f"  [SKIP] {acc['username']} 未设置环境变量 {env_key}，跳过创建")
+                continue
             existing = session.query(UserEntity).filter(
                 UserEntity.username == acc["username"],
                 UserEntity.is_deleted == False
@@ -165,7 +176,7 @@ def init_default_users():
                 u = UserEntity()
                 u.user_id = f"U-{str(uuid4())[:8].upper()}"
                 u.username = acc["username"]
-                u.password_hash = hash_password(acc["password"])
+                u.password_hash = hash_password(password)
                 u.email = acc["email"]
                 u.nickname = acc["nickname"]
                 u.real_name = acc["real_name"]
@@ -175,7 +186,7 @@ def init_default_users():
                 u.updated_at = datetime.now()
                 session.add(u)
                 session.commit()
-                print(f"  账号创建成功: {acc['username']}/{acc['password']}")
+                print(f"  账号创建成功: {acc['username']}")
             else:
                 print(f"  账号已存在: {acc['username']}")
         

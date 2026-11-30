@@ -104,12 +104,15 @@ function typeLabel(type: string): string {
 }
 
 /* ===== 数据转换 ===== */
-function backendToBusiness(node: MindMapBackendNode, index = 0): BusinessNode {
+function backendToBusiness(node: MindMapBackendNode, path = 'root'): BusinessNode {
   return {
-    node_id: node.node_id || `nd-${index}-${Math.random().toString(36).slice(2, 7)}`,
+    // 缺少业务 ID 时按树路径派生，保证多次加载得到相同 ID（不使用随机数）
+    node_id: node.node_id || `nd-${path}`,
     text: node.label || '',
     node_type: (node.node_type || 'test_point') as MindMapNodeType,
-    children: (node.children ?? []).map((child, childIndex) => backendToBusiness(child, childIndex))
+    children: (node.children ?? []).map((child, childIndex) =>
+      backendToBusiness(child, `${path}-${childIndex + 1}`)
+    )
   }
 }
 
@@ -134,6 +137,23 @@ function toBackendNode(node: BusinessNode): MindMapBackendNode {
     description: meta?.description || null,
     children: node.children.map((child) => toBackendNode(child))
   }
+}
+
+function toStructureNode(node: BusinessNode): Record<string, unknown> {
+  const meta = nodeMeta.value[node.node_id]
+  return {
+    node_id: node.node_id,
+    text: node.text,
+    node_type: node.node_type,
+    priority: meta?.priority || 'P2',
+    description: meta?.description || null,
+    children: node.children.map((child) => toStructureNode(child))
+  }
+}
+
+/** 业务结构：规划与追溯使用的稳定树，不包含画布渲染信息 */
+function buildBusinessStructure(tree: BusinessNode): Record<string, unknown> {
+  return { root_node: toStructureNode(tree) }
 }
 
 function buildMapData(): MindMapData | null {
@@ -319,7 +339,9 @@ async function save(manual = true) {
     const summary = t(manual ? 'mindmap.saveSummary' : 'mindmap.autoSaveSummary', {
       count: nodeTotal.value
     })
-    const response = await workflowApi.saveMindmap(analysisId.value, data, data, summary)
+    const tree = editorRef.value?.getBusinessTree() ?? businessTree.value
+    const structure = tree ? buildBusinessStructure(tree) : null
+    const response = await workflowApi.saveMindmap(analysisId.value, data, structure, summary)
     const saved = (response.data as { mind_map?: MindMapData })?.mind_map
     if (saved?.version_no) versionNo.value = saved.version_no
     if (saved) mapData.value = saved
@@ -386,6 +408,7 @@ function exportJson() {
 
 /* ===== 生命周期 ===== */
 onMounted(async () => {
+  window.addEventListener('beforeunload', handleBeforeUnload)
   const queryId = typeof route.query.analysis_id === 'string' ? route.query.analysis_id : ''
   await loadAnalyses()
   if (queryId) {
@@ -399,7 +422,15 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   if (autoSaveTimer !== null) window.clearTimeout(autoSaveTimer)
+  window.removeEventListener('beforeunload', handleBeforeUnload)
 })
+
+function handleBeforeUnload(event: BeforeUnloadEvent) {
+  if (!dirty.value) return
+  event.preventDefault()
+  // 兼容 Chrome 对自定义提示的限制
+  event.returnValue = ''
+}
 
 onBeforeRouteLeave(async () => {
   if (!dirty.value) return true

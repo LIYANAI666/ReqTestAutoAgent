@@ -2,16 +2,83 @@
 认证服务
 处理用户登录、认证相关业务逻辑
 """
+import base64
+import hashlib
+import hmac
+import json
+import time
 from typing import Optional, Dict, Any
 from datetime import datetime, timedelta
 from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
+from config.settings import settings
 from data.repositories.user_repository import UserRepository
 from utils.redis_cache import cache_set, cache_get, cache_delete
 from utils.cache_decorator import CacheKeyBuilder
 from services.sms_service import SmsService
+
+
+TOKEN_VERSION = "v1"
+
+
+def _b64url_encode(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def _b64url_decode(text: str) -> bytes:
+    padding = "=" * (-len(text) % 4)
+    return base64.urlsafe_b64decode(text + padding)
+
+
+def create_access_token(user_id: str) -> str:
+    """生成带 HMAC-SHA256 签名与过期时间的访问令牌。
+
+    格式：v1.<base64url(payload)>.<base64url(signature)>；
+    payload 包含 uid/exp/jti。签名密钥为 settings.SECRET_KEY，
+    未持有密钥的伪造令牌无法通过校验。
+    """
+    expires_at = int(time.time()) + int(settings.ACCESS_TOKEN_EXPIRE_MINUTES) * 60
+    payload = {
+        "uid": user_id,
+        "exp": expires_at,
+        "jti": uuid4().hex,
+    }
+    body = _b64url_encode(
+        json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    )
+    signature = hmac.new(
+        settings.SECRET_KEY.encode("utf-8"), body.encode("ascii"), hashlib.sha256
+    ).digest()
+    return f"{TOKEN_VERSION}.{body}.{_b64url_encode(signature)}"
+
+
+def decode_access_token(token: str) -> Optional[Dict[str, Any]]:
+    """校验令牌签名与有效期，成功返回 payload，失败返回 None（不访问数据库）。"""
+    if not token or not isinstance(token, str):
+        return None
+    try:
+        version, body, signature = token.split(".")
+        if version != TOKEN_VERSION:
+            return None
+        expected = hmac.new(
+            settings.SECRET_KEY.encode("utf-8"), body.encode("ascii"), hashlib.sha256
+        ).digest()
+        if not hmac.compare_digest(expected, _b64url_decode(signature)):
+            return None
+        payload = json.loads(_b64url_decode(body).decode("utf-8"))
+        if not isinstance(payload, dict):
+            return None
+        user_id = payload.get("uid")
+        expires_at = payload.get("exp")
+        if not isinstance(user_id, str) or not user_id:
+            return None
+        if not isinstance(expires_at, int) or expires_at < int(time.time()):
+            return None
+        return payload
+    except Exception:
+        return None
 
 
 class AuthService:
@@ -190,11 +257,12 @@ class AuthService:
         # 生成token（简单实现，实际应使用JWT）
         token = self._generate_token(user.user_id)
         
-        # 缓存token和用户信息
+        # 缓存token和用户信息（有效期与令牌一致）
         token_key = CacheKeyBuilder.token_key(token)
         user_key = CacheKeyBuilder.user_key(user.user_id)
+        token_ttl = max(int(settings.ACCESS_TOKEN_EXPIRE_MINUTES) * 60, 60)
         
-        cache_set(token_key, user.to_dict(), ttl=24*3600)  # 24小时
+        cache_set(token_key, user.to_dict(), ttl=token_ttl)
         cache_set(user_key, user.to_dict(), ttl=24*3600)
         
         return {
@@ -203,7 +271,10 @@ class AuthService:
             "data": {
                 "user": user.to_dict(),
                 "token": token,
-                "expires_at": (datetime.now() + timedelta(hours=24)).isoformat()
+                "expires_at": (
+                    datetime.now()
+                    + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+                ).isoformat()
             }
         }
     
@@ -217,20 +288,20 @@ class AuthService:
         Returns:
             用户信息（如果token有效），否则返回None
         """
-        # 首先尝试从缓存获取
+        # 先校验签名与有效期，签名不合法直接拒绝（避免缓存绕过）
+        payload = decode_access_token(token)
+        if not payload:
+            return None
+        user_id = payload["uid"]
+        
+        # 缓存命中
         token_key = CacheKeyBuilder.token_key(token)
         cached_user = cache_get(token_key)
-        
-        if cached_user:
+        if cached_user and cached_user.get("user_id") == user_id:
             return cached_user
         
-        # 缓存未命中，从数据库验证
+        # 缓存未命中，校验用户状态
         try:
-            parts = token.split('.')
-            if len(parts) != 2:
-                return None
-            
-            user_id = parts[0]
             user = self.user_repo.get_by_id(user_id)
             
             if user and user.is_active:
@@ -318,7 +389,7 @@ class AuthService:
     
     def _generate_token(self, user_id: str) -> str:
         """
-        生成访问令牌
+        生成访问令牌（HMAC 签名 + 过期时间）
         
         Args:
             user_id: 用户ID
@@ -326,6 +397,4 @@ class AuthService:
         Returns:
             访问令牌
         """
-        # 简单实现：用户ID + 随机字符串
-        # 实际生产环境应使用JWT
-        return f"{user_id}.{str(uuid4()).replace('-', '')}"
+        return create_access_token(user_id)

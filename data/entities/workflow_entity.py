@@ -21,7 +21,11 @@ class WorkflowAnalysisEntity(Base):
 
     source_type = Column(String(20))  # image / document / text
     source_name = Column(String(500))
+    project_id = Column(String(50), index=True)      # 归属项目（上传时传入）
+    requirement_id = Column(String(50), index=True)  # 归属需求（上传时传入）
     summary = Column(Text)  # 文档/图片摘要
+    requirement_analysis = Column(JSON)  # 结构化需求事实（业务规则/页面/交互/约束）
+    function_hierarchy = Column(JSON)     # 确认版脑图推导的功能层级
     test_points_data = Column(JSON)  # 测试点梳理结果
 
     status = Column(String(30), default="analyzed")
@@ -36,7 +40,11 @@ class WorkflowAnalysisEntity(Base):
             "user_id": self.user_id,
             "source_type": self.source_type,
             "source_name": self.source_name,
+            "project_id": self.project_id,
+            "requirement_id": self.requirement_id,
             "summary": self.summary,
+            "requirement_analysis": self.requirement_analysis,
+            "function_hierarchy": self.function_hierarchy,
             "test_points_data": self.test_points_data,
             "status": self.status,
             "created_at": self.created_at.isoformat() if self.created_at else None,

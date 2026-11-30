@@ -1,9 +1,17 @@
 """快速验证 ECS 部署状态"""
+import os
+
 import paramiko, time, json
 
-HOST = "223.4.179.237"
-USER = "root"
-PASSWORD = "Ly750720"
+HOST = os.environ.get("ECS_HOST", "223.4.179.237")
+USER = os.environ.get("ECS_USER", "root")
+PASSWORD = os.environ.get("ECS_PASSWORD", "")
+ADMIN_USER = os.environ.get("DEPLOY_ADMIN_USER", "")
+ADMIN_PASSWORD = os.environ.get("DEPLOY_ADMIN_PASSWORD", "")
+if not PASSWORD:
+    raise SystemExit("请先设置环境变量 ECS_PASSWORD（ECS 登录口令）")
+if not ADMIN_USER or not ADMIN_PASSWORD:
+    raise SystemExit("请先设置环境变量 DEPLOY_ADMIN_USER / DEPLOY_ADMIN_PASSWORD")
 
 ssh = paramiko.SSHClient()
 ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
@@ -44,7 +52,7 @@ else:
 
 # 2.5 初始化用户（如果登录失败）
 print("\n[2.5] 检查用户是否存在:")
-out, _ = run(ssh, """curl -s -X POST http://127.0.0.1:8000/api/v1/auth/login -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin123"}'""")
+out, _ = run(ssh, f"""curl -s -X POST http://127.0.0.1:8000/api/v1/auth/login -H 'Content-Type: application/json' -d '{{"username":"{ADMIN_USER}","password":"{ADMIN_PASSWORD}"}}'""")
 print(f"  登录返回: {out[:200]}")
 data = json.loads(out)
 if not data.get("success"):
@@ -55,7 +63,7 @@ if not data.get("success"):
     sftp.close()
     run(ssh, "cd /opt/reqtestagent && python3 scripts/init_users_prod.py", timeout=30)
     time.sleep(1)
-    out, _ = run(ssh, """curl -s -X POST http://127.0.0.1:8000/api/v1/auth/login -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin123"}'""")
+    out, _ = run(ssh, f"""curl -s -X POST http://127.0.0.1:8000/api/v1/auth/login -H 'Content-Type: application/json' -d '{{"username":"{ADMIN_USER}","password":"{ADMIN_PASSWORD}"}}'""")
     data = json.loads(out)
 
 if not data.get("success"):

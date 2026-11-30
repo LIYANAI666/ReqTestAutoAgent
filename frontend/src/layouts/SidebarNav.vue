@@ -9,8 +9,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   ArrowDown,
+  Connection,
   Cpu,
   DocumentAdd,
+  Finished,
   FolderOpened,
   HomeFilled,
   MagicStick,
@@ -41,7 +43,9 @@ const groups = [
       { path: '/projects/new', labelKey: 'nav.projectCreate', icon: DocumentAdd },
       { path: '/analysis', labelKey: 'nav.analysis', icon: MagicStick },
       { path: '/mindmap', labelKey: 'nav.mindmap', icon: Share },
-      { path: '/testcases', labelKey: 'nav.cases', icon: Tickets }
+      { path: '/mindmap-review', labelKey: 'nav.workflow', icon: Connection },
+      { path: '/testcases', labelKey: 'nav.cases', icon: Tickets },
+      { path: '/test-runs', labelKey: 'nav.testRuns', icon: Finished }
     ]
   },
   {

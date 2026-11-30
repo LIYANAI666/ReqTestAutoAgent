@@ -15,8 +15,6 @@ declare module 'vue-router' {
     blank?: boolean
     /** 需要登录 */
     requiresAuth?: boolean
-    /** 生成页的测试类型 */
-    testType?: string
   }
 }
 
@@ -72,6 +70,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, titleKey: 'nav.cases' }
   },
   {
+    path: '/test-runs',
+    name: 'TestRuns',
+    component: () => import('@/views/TestRunsView.vue'),
+    meta: { requiresAuth: true, titleKey: 'nav.testRuns' }
+  },
+  {
     path: '/models',
     name: 'Models',
     component: () => import('@/views/ProviderView.vue'),
@@ -91,36 +95,6 @@ export const routes: RouteRecordRaw[] = [
   },
 
   /* ===== 旧路径兼容（不进入菜单） ===== */
-  {
-    path: '/generate/functional',
-    name: 'GenerateFunctional',
-    component: () => import('@/views/GenerateTest.vue'),
-    meta: { requiresAuth: true, testType: 'functional', titleKey: 'nav.dashboard' }
-  },
-  {
-    path: '/generate/stress',
-    name: 'GenerateStress',
-    component: () => import('@/views/GenerateTest.vue'),
-    meta: { requiresAuth: true, testType: 'stress', titleKey: 'nav.dashboard' }
-  },
-  {
-    path: '/generate/api',
-    name: 'GenerateAPI',
-    component: () => import('@/views/GenerateTest.vue'),
-    meta: { requiresAuth: true, testType: 'api', titleKey: 'nav.dashboard' }
-  },
-  {
-    path: '/generate/ui',
-    name: 'GenerateUI',
-    component: () => import('@/views/GenerateTest.vue'),
-    meta: { requiresAuth: true, testType: 'ui', titleKey: 'nav.dashboard' }
-  },
-  {
-    path: '/generate/security',
-    name: 'GenerateSecurity',
-    component: () => import('@/views/GenerateTest.vue'),
-    meta: { requiresAuth: true, testType: 'security', titleKey: 'nav.dashboard' }
-  },
   {
     path: '/deep-analysis',
     redirect: '/analysis'
@@ -146,22 +120,10 @@ export const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, titleKey: 'top.profile' }
   },
   {
-    path: '/verification',
-    name: 'TestVerification',
-    component: () => import('@/views/TestVerification.vue'),
-    meta: { requiresAuth: true, titleKey: 'nav.settings' }
-  },
-  {
     path: '/mindmap-review',
     name: 'MindMapReview',
     component: () => import('@/views/MindMapReview.vue'),
-    meta: { requiresAuth: true, titleKey: 'nav.mindmap' }
-  },
-  {
-    path: '/workflow-cases',
-    name: 'WorkflowCases',
-    component: () => import('@/views/WorkflowCases.vue'),
-    meta: { requiresAuth: true, titleKey: 'nav.cases' }
+    meta: { requiresAuth: true, titleKey: 'nav.workflow', breadcrumbKeys: ['nav.groupWork', 'nav.workflow'] }
   },
   {
     path: '/:pathMatch(.*)*',

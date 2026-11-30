@@ -28,45 +28,87 @@ export interface TestCase {
   requirement_id: number | null
   version: number
   user_id?: string
+  case_no?: string | null
+  analysis_id?: string | null
+  main_function?: string | null
+  sub_function?: string | null
+  test_point_id?: string | null
+  mindmap_version_id?: string | null
+  generation_task_id?: string | null
+  test_result?: string | null
   created_at: string
   updated_at: string
   deleted_at: string | null
 }
 
-export interface TestSuite {
+export interface TestCaseVersion {
   id: number
+  test_id: string
+  user_id: string
+  version: number
+  action: string
+  changed_by?: string | null
+  changed_at?: string | null
+  /** 仅在查询单个版本时返回完整快照 */
+  snapshot?: Record<string, unknown>
+}
+
+export interface TestSuite {
+  suite_id: string
   name: string
   description: string
-  status: string
+  project_id?: string | null
+  user_id?: string
   created_at: string
-  updated_at: string
+  updated_at?: string | null
 }
 
 export interface TestRun {
-  id: number
-  name: string
-  description: string
-  suite_id: number | null
+  run_id: string
+  suite_id: string
+  user_id?: string
+  environment?: string | null
+  executor?: string | null
   status: string
   total_cases: number
   passed_count: number
   failed_count: number
-  skipped_count: number
-  started_at: string | null
-  completed_at: string | null
-  created_at: string
+  blocked_count?: number
+  start_time?: string | null
+  end_time?: string | null
+  duration?: number | null
+  created_at?: string | null
 }
 
 export interface TestExecution {
-  id: number
-  run_id: number
-  case_id: number
-  case_title: string
+  execution_id: string
+  test_id: string
+  run_id: string
   status: string
-  error_message: string
-  execution_time: number
-  started_at: string
-  completed_at: string
+  actual_result?: string | null
+  error_message?: string | null
+  execution_time?: number | null
+  executor?: string | null
+  executed_at?: string | null
+}
+
+export interface TestRunDetail extends TestRun {
+  executions: TestExecution[]
+}
+
+/** JUnit XML 导入结果摘要 */
+export interface JunitImportResult {
+  run_id: string
+  total: number
+  matched: number
+  unmatched: number
+  created: number
+  updated: number
+  passed: number
+  failed: number
+  blocked: number
+  unmatched_cases: Array<{ name: string; classname: string; status: string }>
+  run: TestRun
 }
 
 export interface Stats {

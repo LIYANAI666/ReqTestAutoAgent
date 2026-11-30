@@ -1,30 +1,30 @@
 <template>
   <div class="profile-page">
     <div class="page-header">
-      <h2>个人信息设置</h2>
-      <p class="page-desc">编辑您的个人信息。修改后请点击"保存"按钮确认，未保存的修改不会影响下次登录回显。</p>
+      <h2>{{ t('profile.title') }}</h2>
+      <p class="page-desc">{{ t('profile.desc') }}</p>
     </div>
 
     <div class="profile-container">
       <!-- 草稿状态提示 -->
       <el-alert
         v-if="draftStore.hasDraft"
-        title="您有未保存的修改"
+        :title="t('profile.draftTitle')"
         type="warning"
         :closable="false"
         show-icon
         class="draft-alert"
       >
         <template #default>
-          <span>您有未保存的草稿修改，请点击"保存修改"持久化，或点击"取消"丢弃修改。</span>
+          <span>{{ t('profile.draftDesc') }}</span>
         </template>
       </el-alert>
 
       <el-card shadow="never" class="profile-card">
         <template #header>
           <div class="card-header">
-            <span>基本信息</span>
-            <el-tag v-if="draftStore.isModified" type="warning" size="small">已修改</el-tag>
+            <span>{{ t('cases.basicInfo') }}</span>
+            <el-tag v-if="draftStore.isModified" type="warning" size="small">{{ t('profile.modified') }}</el-tag>
           </div>
         </template>
 
@@ -36,71 +36,71 @@
           class="profile-form"
         >
           <!-- 只读字段 -->
-          <el-form-item label="用户ID">
+          <el-form-item :label="t('profile.userId')">
             <el-input :model-value="userStore.user?.user_id || ''" disabled />
           </el-form-item>
-          <el-form-item label="用户名">
+          <el-form-item :label="t('settings.username')">
             <el-input :model-value="userStore.user?.username || ''" disabled />
           </el-form-item>
-          <el-form-item label="角色">
+          <el-form-item :label="t('profile.role')">
             <el-input :model-value="userStore.user?.role || ''" disabled />
           </el-form-item>
 
-          <el-divider content-position="left">可编辑信息</el-divider>
+          <el-divider content-position="left">{{ t('profile.editableInfo') }}</el-divider>
 
           <!-- 可编辑字段 -->
-          <el-form-item label="昵称">
+          <el-form-item :label="t('profile.nickname')">
             <el-input
               :model-value="draftStore.draftData.nickname"
               @update:model-value="(v: string) => draftStore.updateField('nickname', v)"
-              placeholder="请输入昵称"
+              :placeholder="t('profile.nicknamePlaceholder')"
               maxlength="100"
               clearable
             />
           </el-form-item>
-          <el-form-item label="真实姓名">
+          <el-form-item :label="t('profile.realName')">
             <el-input
               :model-value="draftStore.draftData.real_name"
               @update:model-value="(v: string) => draftStore.updateField('real_name', v)"
-              placeholder="请输入真实姓名"
+              :placeholder="t('profile.realNamePlaceholder')"
               maxlength="100"
               clearable
             />
           </el-form-item>
-          <el-form-item label="部门">
+          <el-form-item :label="t('profile.department')">
             <el-input
               :model-value="draftStore.draftData.department"
               @update:model-value="(v: string) => draftStore.updateField('department', v)"
-              placeholder="请输入部门"
+              :placeholder="t('profile.departmentPlaceholder')"
               maxlength="100"
               clearable
             />
           </el-form-item>
-          <el-form-item label="邮箱">
+          <el-form-item :label="t('settings.email')">
             <el-input
               :model-value="draftStore.draftData.email"
               @update:model-value="(v: string) => draftStore.updateField('email', v)"
-              placeholder="请输入邮箱"
+              :placeholder="t('login.emailPlaceholder')"
               maxlength="255"
               clearable
             />
           </el-form-item>
-          <el-form-item label="手机号">
+          <el-form-item :label="t('profile.phone')">
             <el-input
               :model-value="draftStore.draftData.phone"
               @update:model-value="(v: string) => draftStore.updateField('phone', v)"
-              placeholder="请输入手机号"
+              :placeholder="t('login.phonePlaceholder')"
               maxlength="20"
               clearable
             />
           </el-form-item>
-          <el-form-item label="个人简介">
+          <el-form-item :label="t('profile.bio')">
             <el-input
               :model-value="draftStore.draftData.bio"
               @update:model-value="(v: string) => draftStore.updateField('bio', v)"
               type="textarea"
               :rows="4"
-              placeholder="请输入个人简介"
+              :placeholder="t('profile.bioPlaceholder')"
               maxlength="500"
               show-word-limit
             />
@@ -115,13 +115,13 @@
                 :disabled="!draftStore.isModified"
                 @click="handleSave"
               >
-                <el-icon><Check /></el-icon> 保存修改
+                <el-icon><Check /></el-icon> {{ t('profile.saveChanges') }}
               </el-button>
               <el-button
                 :disabled="!draftStore.isModified"
                 @click="handleCancel"
               >
-                <el-icon><Close /></el-icon> 取消
+                <el-icon><Close /></el-icon> {{ t('common.cancel') }}
               </el-button>
             </div>
           </el-form-item>
@@ -131,7 +131,7 @@
       <!-- 修改密码 -->
       <el-card shadow="never" class="profile-card">
         <template #header>
-          <span>修改密码</span>
+          <span>{{ t('settings.changePassword') }}</span>
         </template>
         <el-form
           ref="passwordFormRef"
@@ -140,33 +140,33 @@
           label-position="right"
           :rules="passwordRules"
         >
-          <el-form-item label="旧密码" prop="old_password">
+          <el-form-item :label="t('profile.oldPassword')" prop="old_password">
             <el-input
               v-model="passwordForm.old_password"
               type="password"
-              placeholder="请输入旧密码"
+              :placeholder="t('profile.oldPasswordPlaceholder')"
               show-password
             />
           </el-form-item>
-          <el-form-item label="新密码" prop="new_password">
+          <el-form-item :label="t('settings.newPassword')" prop="new_password">
             <el-input
               v-model="passwordForm.new_password"
               type="password"
-              placeholder="请输入新密码（8-20位，含大小写字母和数字）"
+              :placeholder="t('profile.newPasswordPlaceholder')"
               show-password
             />
           </el-form-item>
-          <el-form-item label="确认密码" prop="confirm_password">
+          <el-form-item :label="t('profile.confirmPassword')" prop="confirm_password">
             <el-input
               v-model="passwordForm.confirm_password"
               type="password"
-              placeholder="请再次输入新密码"
+              :placeholder="t('profile.confirmPasswordPlaceholder')"
               show-password
             />
           </el-form-item>
           <el-form-item>
             <el-button type="warning" :loading="changingPassword" @click="handleChangePassword">
-              修改密码
+              {{ t('settings.changePassword') }}
             </el-button>
           </el-form-item>
         </el-form>
@@ -176,13 +176,16 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { Check, Close } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { useUserDraftStore } from '@/stores/userDraftStore'
 import { authApi } from '@/api/auth'
+import { useI18n } from '@/i18n'
+
+const { t } = useI18n()
 
 const userStore = useUserStore()
 const draftStore = useUserDraftStore()
@@ -200,23 +203,23 @@ const passwordForm = reactive({
 
 const validateConfirmPassword = (_rule: any, value: string, callback: any) => {
   if (value !== passwordForm.new_password) {
-    callback(new Error('两次输入的密码不一致'))
+    callback(new Error(t('login.passwordMismatch')))
   } else {
     callback()
   }
 }
 
-const passwordRules: FormRules = {
-  old_password: [{ required: true, message: '请输入旧密码', trigger: 'blur' }],
+const passwordRules = computed<FormRules>(() => ({
+  old_password: [{ required: true, message: t('profile.oldPasswordPlaceholder'), trigger: 'blur' }],
   new_password: [
-    { required: true, message: '请输入新密码', trigger: 'blur' },
-    { min: 8, max: 20, message: '密码长度8-20位', trigger: 'blur' }
+    { required: true, message: t('profile.newPasswordRequired'), trigger: 'blur' },
+    { min: 8, max: 20, message: t('profile.passwordLength'), trigger: 'blur' }
   ],
   confirm_password: [
-    { required: true, message: '请确认新密码', trigger: 'blur' },
+    { required: true, message: t('profile.confirmRequired'), trigger: 'blur' },
     { validator: validateConfirmPassword, trigger: 'blur' }
   ]
-}
+}))
 
 onMounted(async () => {
   draftStore.initFromUser()
@@ -233,9 +236,13 @@ async function handleSave() {
 
 async function handleCancel() {
   await ElMessageBox.confirm(
-    '确定要放弃所有未保存的修改吗？修改将恢复为上次保存的状态。',
-    '确认取消',
-    { confirmButtonText: '确定放弃', cancelButtonText: '继续编辑', type: 'warning' }
+    t('profile.discardConfirm'),
+    t('profile.discardTitle'),
+    {
+      confirmButtonText: t('profile.discardOk'),
+      cancelButtonText: t('profile.discardCancel'),
+      type: 'warning'
+    }
   )
   await draftStore.discardDraft()
 }
@@ -252,7 +259,7 @@ async function handleChangePassword() {
       new_password: passwordForm.new_password
     })
     if (res.success) {
-      ElMessage.success('密码修改成功，请重新登录')
+      ElMessage.success(t('profile.passwordChanged'))
       passwordForm.old_password = ''
       passwordForm.new_password = ''
       passwordForm.confirm_password = ''
@@ -263,7 +270,7 @@ async function handleChangePassword() {
       }, 1500)
     }
   } catch (err: any) {
-    const msg = err?.response?.data?.detail || '密码修改失败'
+    const msg = err?.response?.data?.detail || t('profile.passwordChangeFailed')
     ElMessage.error(msg)
   } finally {
     changingPassword.value = false

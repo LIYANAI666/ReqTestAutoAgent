@@ -1,7 +1,17 @@
 """快速同步 + 验证排序"""
+import os
+
 import paramiko, time, json
 
-HOST, USER, PWD = "223.4.179.237", "root", "Ly750720"
+HOST = os.environ.get("ECS_HOST", "223.4.179.237")
+USER = os.environ.get("ECS_USER", "root")
+PWD = os.environ.get("ECS_PASSWORD", "")
+ADMIN_USER = os.environ.get("DEPLOY_ADMIN_USER", "")
+ADMIN_PASSWORD = os.environ.get("DEPLOY_ADMIN_PASSWORD", "")
+if not PWD:
+    raise SystemExit("请先设置环境变量 ECS_PASSWORD（ECS 登录口令）")
+if not ADMIN_USER or not ADMIN_PASSWORD:
+    raise SystemExit("请先设置环境变量 DEPLOY_ADMIN_USER / DEPLOY_ADMIN_PASSWORD")
 ssh = paramiko.SSHClient()
 ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
 ssh.connect(HOST, 22, USER, PWD)
@@ -37,7 +47,7 @@ else:
     exit(1)
 
 # 登录
-out, _ = run("""curl -s -X POST http://127.0.0.1:8000/api/v1/auth/login -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin123"}'""")
+out, _ = run(f"""curl -s -X POST http://127.0.0.1:8000/api/v1/auth/login -H 'Content-Type: application/json' -d '{{"username":"{ADMIN_USER}","password":"{ADMIN_PASSWORD}"}}'""")
 token = json.loads(out)["data"]["token"]
 print(f"[OK] 登录成功")
 

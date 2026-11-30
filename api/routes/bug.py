@@ -102,6 +102,7 @@ async def create_bug(
 @router.post("/correlate", response_model=BaseResponse)
 async def correlate_bugs(
     request: BugCorrelateRequest,
+    user_id: str = Depends(get_current_user_id),
     service = Depends(get_b_service)
 ):
     """
@@ -124,7 +125,8 @@ async def correlate_bugs(
         requirement = None
         try:
             req_model = db.query(RequirementModel).filter(
-                RequirementModel.requirement_id == request.requirement_id
+                RequirementModel.requirement_id == request.requirement_id,
+                RequirementModel.user_id == user_id
             ).first()
             
             if req_model:
@@ -145,7 +147,8 @@ async def correlate_bugs(
             db = get_database().get_session()
             try:
                 bugs = db.query(BugModel).filter(
-                    BugModel.bug_id.in_(request.historical_bug_ids)
+                    BugModel.bug_id.in_(request.historical_bug_ids),
+                    BugModel.user_id == user_id
                 ).all()
                 historical_bugs = bugs
             finally:
@@ -201,6 +204,7 @@ async def list_bugs(
     status: Optional[str] = Query(None, description="状态"),
     requirement_id: Optional[str] = Query(None, description="需求ID"),
     pagination: PaginationParams = Depends(),
+    user_id: str = Depends(get_current_user_id),
     db = Depends(get_db)
 ):
     """
@@ -219,7 +223,7 @@ async def list_bugs(
         BUG列表
     """
     try:
-        query = db.query(BugModel)
+        query = db.query(BugModel).filter(BugModel.user_id == user_id)
         
         if project_id:
             query = query.filter(BugModel.project_id == project_id)
@@ -250,6 +254,7 @@ async def list_bugs(
 @router.get("/{bug_id}", response_model=BaseResponse)
 async def get_bug(
     bug_id: str,
+    user_id: str = Depends(get_current_user_id),
     db = Depends(get_db)
 ):
     """
@@ -263,7 +268,8 @@ async def get_bug(
         BUG详情
     """
     bug = db.query(BugModel).filter(
-        BugModel.bug_id == bug_id
+        BugModel.bug_id == bug_id,
+        BugModel.user_id == user_id
     ).first()
     
     if not bug:
@@ -278,6 +284,7 @@ async def get_bug(
 @router.put("/{bug_id}/resolve", response_model=BaseResponse)
 async def resolve_bug(
     bug_id: str,
+    user_id: str = Depends(get_current_user_id),
     db = Depends(get_db)
 ):
     """
@@ -291,7 +298,8 @@ async def resolve_bug(
         解决结果
     """
     bug = db.query(BugModel).filter(
-        BugModel.bug_id == bug_id
+        BugModel.bug_id == bug_id,
+        BugModel.user_id == user_id
     ).first()
     
     if not bug:
@@ -316,6 +324,7 @@ async def resolve_bug(
 @router.put("/{bug_id}/close", response_model=BaseResponse)
 async def close_bug(
     bug_id: str,
+    user_id: str = Depends(get_current_user_id),
     db = Depends(get_db)
 ):
     """
@@ -329,7 +338,8 @@ async def close_bug(
         关闭结果
     """
     bug = db.query(BugModel).filter(
-        BugModel.bug_id == bug_id
+        BugModel.bug_id == bug_id,
+        BugModel.user_id == user_id
     ).first()
     
     if not bug:
@@ -352,6 +362,7 @@ async def close_bug(
 @router.delete("/{bug_id}", response_model=BaseResponse)
 async def delete_bug(
     bug_id: str,
+    user_id: str = Depends(get_current_user_id),
     db = Depends(get_db)
 ):
     """
@@ -365,7 +376,8 @@ async def delete_bug(
         删除结果
     """
     bug = db.query(BugModel).filter(
-        BugModel.bug_id == bug_id
+        BugModel.bug_id == bug_id,
+        BugModel.user_id == user_id
     ).first()
     
     if not bug:

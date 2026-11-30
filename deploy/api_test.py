@@ -1,7 +1,14 @@
+import os
+
 import requests, json
 
+ADMIN_USER = os.environ.get("DEPLOY_ADMIN_USER", "")
+ADMIN_PASSWORD = os.environ.get("DEPLOY_ADMIN_PASSWORD", "")
+if not ADMIN_USER or not ADMIN_PASSWORD:
+    raise SystemExit("请先设置环境变量 DEPLOY_ADMIN_USER / DEPLOY_ADMIN_PASSWORD")
+
 # login
-r = requests.post("http://127.0.0.1:8000/api/v1/auth/login", json={"username":"admin","password":"admin123"})
+r = requests.post("http://127.0.0.1:8000/api/v1/auth/login", json={"username": ADMIN_USER, "password": ADMIN_PASSWORD})
 token = r.json()["data"]["token"]
 print(f"Token: {token[:30]}...")
 

@@ -108,6 +108,7 @@ async def create_requirement(
 @router.post("/parse", response_model=BaseResponse)
 async def parse_requirement(
     request: RequirementParseRequest,
+    user_id: str = Depends(get_current_user_id),
     service = Depends(get_req_service)
 ):
     """
@@ -155,6 +156,7 @@ async def list_requirements(
     module: Optional[str] = Query(None, description="模块名称"),
     status: Optional[str] = Query(None, description="状态"),
     pagination: PaginationParams = Depends(),
+    user_id: str = Depends(get_current_user_id),
     db = Depends(get_db)
 ):
     """
@@ -172,7 +174,9 @@ async def list_requirements(
     """
     try:
         
-        query = db.query(RequirementModel)
+        query = db.query(RequirementModel).filter(
+            RequirementModel.user_id == user_id
+        )
         
         if project_id:
             query = query.filter(RequirementModel.project_id == project_id)
@@ -199,6 +203,7 @@ async def list_requirements(
 @router.get("/{requirement_id}", response_model=BaseResponse)
 async def get_requirement(
     requirement_id: str,
+    user_id: str = Depends(get_current_user_id),
     db = Depends(get_db)
 ):
     """
@@ -212,7 +217,8 @@ async def get_requirement(
         需求详情
     """
     requirement = db.query(RequirementModel).filter(
-        RequirementModel.requirement_id == requirement_id
+        RequirementModel.requirement_id == requirement_id,
+        RequirementModel.user_id == user_id
     ).first()
     
     if not requirement:
@@ -228,6 +234,7 @@ async def get_requirement(
 async def update_requirement(
     requirement_id: str,
     request: RequirementUpdateRequest,
+    user_id: str = Depends(get_current_user_id),
     db = Depends(get_db)
 ):
     """
@@ -242,15 +249,18 @@ async def update_requirement(
         更新结果
     """
     requirement = db.query(RequirementModel).filter(
-        RequirementModel.requirement_id == requirement_id
+        RequirementModel.requirement_id == requirement_id,
+        RequirementModel.user_id == user_id
     ).first()
     
     if not requirement:
         raise HTTPException(status_code=404, detail="需求不存在")
     
     try:
-        # 更新字段
+        # 更新字段（禁止通过请求体改写主键与归属）
         update_data = request.model_dump(exclude_unset=True)
+        for forbidden in ("id", "requirement_id", "user_id", "created_at"):
+            update_data.pop(forbidden, None)
         for key, value in update_data.items():
             if hasattr(requirement, key):
                 setattr(requirement, key, value)
@@ -270,6 +280,7 @@ async def update_requirement(
 @router.delete("/{requirement_id}", response_model=BaseResponse)
 async def delete_requirement(
     requirement_id: str,
+    user_id: str = Depends(get_current_user_id),
     db = Depends(get_db)
 ):
     """
@@ -283,7 +294,8 @@ async def delete_requirement(
         删除结果
     """
     requirement = db.query(RequirementModel).filter(
-        RequirementModel.requirement_id == requirement_id
+        RequirementModel.requirement_id == requirement_id,
+        RequirementModel.user_id == user_id
     ).first()
     
     if not requirement:

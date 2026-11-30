@@ -69,6 +69,10 @@ data/vector_index/*
 *.db
 *.db-wal
 *.db-shm
+
+# Playwright
+frontend/playwright-report/
+frontend/test-results/
 *.sqlite
 *.sqlite3
 

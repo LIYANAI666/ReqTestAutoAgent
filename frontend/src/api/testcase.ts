@@ -1,5 +1,15 @@
 import { get, post, put, del } from '@/utils/http'
-import type { TestCase, TestSuite, TestRun, Stats, PageResponse } from '@/types'
+import type {
+  TestCase,
+  TestSuite,
+  TestRun,
+  TestRunDetail,
+  TestExecution,
+  JunitImportResult,
+  TestCaseVersion,
+  Stats,
+  PageResponse
+} from '@/types'
 
 /** 用例库变更审计记录 */
 export interface TestCaseAudit {
@@ -95,55 +105,80 @@ export const testcaseApi = {
     return get(`/testcases/library/${id}/history`)
   },
 
+  /** 用例版本列表（不含快照内容） */
+  listVersions(id: number): Promise<TestCaseVersion[]> {
+    return get(`/testcases/library/${id}/versions`)
+  },
+
+  /** 指定版本的完整快照 */
+  getVersion(id: number, version: number): Promise<TestCaseVersion> {
+    return get(`/testcases/library/${id}/versions/${version}`)
+  },
+
+  /** 回滚到指定版本（生成新版本） */
+  rollbackVersion(id: number, version: number): Promise<TestCase> {
+    return post(`/testcases/library/${id}/versions/${version}/rollback`)
+  },
+
   getLibraryStats(): Promise<Record<string, any>> {
     return get('/testcases/library/stats')
   }
 }
 
 export const suiteApi = {
-  getList(params: { page?: number; size?: number }): Promise<PageResponse<TestSuite>> {
+  getList(params?: { project_id?: string }): Promise<TestSuite[]> {
     return get('/testcases/suites', { params })
   },
 
-  getById(id: number): Promise<TestSuite> {
-    return get(`/testcases/suites/${id}`)
-  },
-
-  create(data: Partial<TestSuite>): Promise<TestSuite> {
+  create(data: { name: string; description?: string; project_id?: string }): Promise<TestSuite> {
     return post('/testcases/suites', data)
-  },
-
-  update(id: number, data: Partial<TestSuite>): Promise<TestSuite> {
-    return put(`/testcases/suites/${id}`, data)
-  },
-
-  delete(id: number): Promise<void> {
-    return del(`/testcases/suites/${id}`)
   }
 }
 
 export const runApi = {
-  getList(params: { page?: number; size?: number }): Promise<PageResponse<TestRun>> {
-    return get('/testcases/runs', { params })
+  /** 当前用户的执行批次列表 */
+  getList(): Promise<TestRun[]> {
+    return get('/testcases/runs')
   },
 
-  getById(id: number): Promise<TestRun> {
-    return get(`/testcases/runs/${id}`)
+  /** 批次详情（含执行明细） */
+  getDetail(runId: string): Promise<TestRunDetail> {
+    return get(`/testcases/runs/${runId}`)
   },
 
-  create(data: Partial<TestRun>): Promise<TestRun> {
+  create(data: { suite_id: string; environment?: string; executor?: string }): Promise<TestRun> {
     return post('/testcases/runs', data)
   },
 
-  update(id: number, data: Partial<TestRun>): Promise<TestRun> {
-    return put(`/testcases/runs/${id}`, data)
+  /** 结束批次并结算耗时 */
+  finish(runId: string): Promise<TestRun> {
+    return post(`/testcases/runs/${runId}/finish`)
   },
 
-  delete(id: number): Promise<void> {
-    return del(`/testcases/runs/${id}`)
+  /** 回填单条执行结果，后端自动聚合批次统计 */
+  createExecution(data: {
+    test_id: string
+    run_id: string
+    status: 'passed' | 'failed' | 'blocked'
+    actual_result?: string
+    error_message?: string
+    execution_time?: number
+    executor?: string
+  }): Promise<TestExecution> {
+    return post('/testcases/executions', data)
   },
 
-  execute(id: number): Promise<TestRun> {
-    return post(`/testcases/runs/${id}/execute`)
+  getExecutions(params?: { run_id?: string; test_id?: string }): Promise<TestExecution[]> {
+    return get('/testcases/executions', { params })
+  },
+
+  /** 导入 JUnit XML 结果：按 test_id 精确匹配，重复用例覆盖旧记录 */
+  importJunit(runId: string, file: File, executor?: string): Promise<JunitImportResult> {
+    const form = new FormData()
+    form.append('file', file)
+    if (executor) form.append('executor', executor)
+    return post(`/testcases/runs/${runId}/import-junit`, form, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
   }
 }

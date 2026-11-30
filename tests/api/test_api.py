@@ -7,12 +7,15 @@ from fastapi.testclient import TestClient
 
 from api.main import app
 from config.settings import settings
+from services.auth_service import create_access_token
 
 LLM_AVAILABLE = bool(settings.LLM_API_KEY)
 
 client = TestClient(app)
 # 全局Token中间件只校验 Bearer 前缀，默认带上认证头避免 401
-client.headers.update({"Authorization": "Bearer test-mock-token"})
+client.headers.update(
+    {"Authorization": f"Bearer {create_access_token('test-user-001')}"}
+)
 
 
 @pytest.fixture(autouse=True)
@@ -28,97 +31,39 @@ def _override_auth_dependencies():
     yield
 
 
-class TestWorkflowAPI:
-    """工作流API测试"""
+class TestWorkflowGraphAPI:
+    """LangGraph 人工审核工作流API测试（旧 /workflows 编排器已下线）"""
 
-    def test_execute_workflow_with_text(self):
-        """测试执行工作流（文本方式）"""
-        response = client.post(
-            "/api/v1/workflows/execute",
-            params={
-                "requirement_text": "用户登录功能：用户名3-20字符，密码6-16字符",
-                "project_id": "proj-test"
-            }
-        )
-        
-        assert response.status_code == 200
-        data = response.json()
-        assert "success" in data
-        assert "data" in data
-        assert "workflow_id" in data["data"]
+    def test_start_requires_requirement(self):
+        """测试启动工作流时需求文本与文件路径同时为空"""
+        response = client.post("/api/v1/workflow/graph/start", json={})
 
-    def test_execute_workflow_with_invalid_text(self):
-        """测试执行工作流（无效文本）"""
-        response = client.post(
-            "/api/v1/workflows/execute",
-            params={
-                "requirement_text": "",
-                "project_id": "proj-test"
-            }
-        )
-        
         assert response.status_code == 400
 
-    @pytest.mark.skipif(not LLM_AVAILABLE, reason="需要真实 LLM_API_KEY 才能解析需求")
-    def test_execute_workflow_from_requirement(self):
-        """测试从已有需求执行工作流"""
-        response = client.post(
-            "/api/v1/workflows/execute/from-requirement",
-            params={
-                "requirement_id": "REQ-TEST001",
-                "enable_bug_correlation": True,
-                "enable_change_detection": False
-            }
-        )
-        
-        assert response.status_code == 200
-        data = response.json()
-        assert "success" in data
+    def test_get_unknown_task_returns_404(self):
+        """测试查询不存在的任务"""
+        response = client.get("/api/v1/workflow/graph/NOT-EXIST-TASK")
+
+        assert response.status_code == 404
+
+    def test_cancel_unknown_task_returns_404(self):
+        """测试取消不存在的任务"""
+        response = client.post("/api/v1/workflow/graph/NOT-EXIST-TASK/cancel")
+
+        assert response.status_code == 404
 
     @pytest.mark.skipif(not LLM_AVAILABLE, reason="需要真实 LLM_API_KEY 才能解析需求")
-    def test_execute_parse_only(self):
-        """测试仅解析需求"""
+    def test_start_graph_workflow_with_text(self):
+        """测试以文本启动工作流并进入脑图审核"""
         response = client.post(
-            "/api/v1/workflows/parse-only",
-            params={
-                "requirement_text": "用户注册功能需求",
-                "project_id": "proj-test"
-            }
+            "/api/v1/workflow/graph/start",
+            json={"requirement_text": "用户登录功能：用户名3-20字符，密码6-16字符"}
         )
-        
-        assert response.status_code == 200
-        data = response.json()
-        assert "success" in data
-        assert "requirement" in data["data"]
 
-    @pytest.mark.skipif(not LLM_AVAILABLE, reason="需要真实 LLM_API_KEY 才能解析需求")
-    def test_execute_generate_only(self):
-        """测试仅生成用例"""
-        # 先创建一个需求
-        parse_response = client.post(
-            "/api/v1/workflows/parse-only",
-            params={
-                "requirement_text": "用户搜索功能需求",
-                "project_id": "proj-test"
-            }
-        )
-        
-        assert parse_response.status_code == 200
-        requirement_id = parse_response.json()["data"]["requirement"]["req_id"]
-        
-        # 然后生成用例
-        response = client.post(
-            "/api/v1/workflows/generate-only",
-            params={
-                "requirement_id": requirement_id,
-                "test_methods": "equivalence_class,boundary_value"
-            }
-        )
-        
         assert response.status_code == 200
         data = response.json()
-        assert "success" in data
-        assert "test_cases" in data["data"]
+        assert data.get("task_id")
+        assert data.get("status") in ("awaiting_mindmap_review", "needs_user_input")
 
 
 class TestRequirementAPI:

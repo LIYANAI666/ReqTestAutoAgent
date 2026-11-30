@@ -33,6 +33,11 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 
 def main():
+    # 管理员口令必须由环境变量提供，禁止硬编码
+    admin_password = os.environ.get("INIT_ADMIN_PASSWORD", "")
+    if not admin_password:
+        raise SystemExit("请先设置环境变量 INIT_ADMIN_PASSWORD")
+
     # 打印关键信息
     print(f"项目根目录: {PROJECT_ROOT}")
     print(f"当前工作目录: {os.getcwd()}")
@@ -61,16 +66,20 @@ def main():
     users = [
         {
             "username": "admin",
-            "password": "admin123",
+            "password": admin_password,
             "email": "admin@testagent.com",
             "nickname": "管理员",
             "real_name": "系统管理员",
             "department": "技术部",
             "role": "admin",
         },
+    ]
+
+    # 演示账号：仅当 INIT_DEMO_USERS 为 1/true/yes 时才创建
+    # 每个账号口令从 INIT_PASSWORD_<大写用户名> 读取，缺失则跳过，不再落默认口令
+    demo_accounts = [
         {
             "username": "test",
-            "password": "test123",
             "email": "test@testagent.com",
             "nickname": "测试用户",
             "real_name": "测试员",
@@ -79,7 +88,6 @@ def main():
         },
         {
             "username": "testverifier",
-            "password": "Verify@12345",
             "email": "test_verifier@example.com",
             "nickname": "验证测试员",
             "department": "质量保障部",
@@ -87,7 +95,6 @@ def main():
         },
         {
             "username": "testuser_alpha",
-            "password": "Test@123456",
             "email": "alpha_test@example.com",
             "nickname": "Alpha测试员",
             "department": "质量保障部",
@@ -95,7 +102,6 @@ def main():
         },
         {
             "username": "testuser_beta",
-            "password": "Beta@789012",
             "email": "beta_test@example.com",
             "nickname": "Beta测试员",
             "department": "研发部",
@@ -103,13 +109,23 @@ def main():
         },
         {
             "username": "testadmin_gamma",
-            "password": "Admin@345678",
             "email": "gamma_admin@example.com",
             "nickname": "Gamma管理员",
             "department": "技术管理部",
             "role": "admin",
         },
     ]
+
+    if os.environ.get("INIT_DEMO_USERS", "").strip().lower() in ("1", "true", "yes"):
+        for acc in demo_accounts:
+            env_key = f"INIT_PASSWORD_{acc['username'].upper()}"
+            pwd = os.environ.get(env_key, "")
+            if not pwd:
+                print(f"  [SKIP] {acc['username']} 未设置环境变量 {env_key}，跳过创建")
+                continue
+            users.append({**acc, "password": pwd})
+    else:
+        print("未开启 INIT_DEMO_USERS，跳过演示账号创建")
 
     try:
         for u in users:
@@ -130,7 +146,7 @@ def main():
                     existing.failed_login_attempts = 0
                     existing.updated_at = datetime.now()
                     safe_commit(session)
-                    print(f"  [FIX] {u['username']} 密码已重置为 {u['password']}")
+                    print(f"  [FIX] {u['username']} 密码已重置")
                     updated += 1
                 continue
 
@@ -155,7 +171,7 @@ def main():
 
             # 立即验证哈希
             if verify_password(u["password"], new_hash):
-                print(f"  [OK] {u['username']} / {u['password']} 创建成功（哈希已验证）")
+                print(f"  [OK] {u['username']} 创建成功（哈希已验证）")
                 created += 1
             else:
                 print(f"  [FAIL] {u['username']} 创建后哈希验证失败！")

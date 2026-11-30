@@ -48,10 +48,14 @@ ReqTestAutoAgent/
 │   ├── testcase/              # 测试用例生成Agent
 │   ├── bug/                   # Bug关联分析Agent
 │   ├── change/                # 变更检测Agent
-│   ├── ui/                    # UI测试生成Agent
-│   └── orchestrator/          # Agent编排器
-│       ├── main_orchestrator.py  # 主编排器
-│       └── workflow_state.py     # 工作流状态
+│   └── ui/                    # UI测试生成Agent
+│
+├── orchestrator/               # 工作流编排（LangGraph 人工审核）
+│   └── graph/                 # 图定义、节点与工作流服务
+│       ├── graph.py
+│       ├── nodes.py
+│       ├── service.py
+│       └── state.py
 │
 ├── integrations/               # 外部系统集成
 │   ├── llm/                   # LLM集成(LangChain)

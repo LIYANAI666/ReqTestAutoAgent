@@ -12,15 +12,13 @@ from fastapi.staticfiles import StaticFiles
 
 from api.models import HealthCheckResponse
 from utils.logger import get_logger
-from api.routes import requirement, bug, change, auth
-from api.routes import ui_test, comprehensive_testcases, testcases
-from api.routes import project, deep_analysis, verification
+from api.routes import requirement, bug, auth
+from api.routes import testcases
+from api.routes import project, verification
 from api.routes import workflow as linear_workflow
-from api.routes import mindmap_poc
 from api.routes import workflow_graph
 from api.routes import workflow_cases
 from api.routes import llm
-from orchestrator.api.routes import workflow
 
 logger = get_logger(__name__)
 
@@ -34,14 +32,32 @@ async def lifespan(app: FastAPI):
     """
     # 启动时
     logger.info("应用启动中...")
+
+    # 安全校验：生产环境必须使用强随机 SECRET_KEY，否则拒绝启动
+    from config.settings import (
+        DEFAULT_SECRET_KEYS,
+        ensure_secure_secret_key,
+        settings as app_settings,
+    )
+    if app_settings.SECRET_KEY.strip() in DEFAULT_SECRET_KEYS:
+        logger.warning(
+            "SECRET_KEY 仍为默认值，生产环境必须通过环境变量覆盖，否则登录令牌可被伪造"
+        )
+    ensure_secure_secret_key(app_settings)
     
     try:
         # 初始化数据库：统一走 Alembic 迁移，不再使用 create_all
         from data import get_database
         from data.schema import upgrade_database
-        db = get_database()
-        upgrade_database(str(db.engine.url))
-        logger.info("数据库迁移检查完成")
+        if app_settings.AUTO_MIGRATE_ON_STARTUP:
+            db = get_database()
+            upgrade_database(str(db.engine.url))
+            logger.info("数据库迁移检查完成")
+        else:
+            logger.info(
+                "已跳过启动迁移（AUTO_MIGRATE_ON_STARTUP=false），"
+                "请确保发布流程已执行 alembic upgrade head"
+            )
         
         # 初始化向量存储
         from integrations.vector_store import init_default_collections
@@ -111,6 +127,8 @@ app.add_middleware(
 # 全局Token校验中间件 - 保护所有 /api/v1/ 接口（除认证相关外）
 @app.middleware("http")
 async def auth_token_middleware(request: Request, call_next):
+    # 当前请求绑定的 LLM 用户上下文 token（用于请求结束后恢复）
+    llm_ctx_token = None
     # 无需token验证的路径列表
     public_paths = [
         "/api/v1/auth/login",
@@ -129,8 +147,8 @@ async def auth_token_middleware(request: Request, call_next):
         "/openapi.json",
     ]
     
-    # 检查当前路径是否需要token验证
-    if request.url.path.startswith("/api/v1/"):
+    # 检查当前路径是否需要token验证（预检请求放行）
+    if request.url.path.startswith("/api/v1/") and request.method != "OPTIONS":
         # 检查是否是公开路径
         is_public = any(
             request.url.path == p or request.url.path.startswith(p + "/")
@@ -149,8 +167,35 @@ async def auth_token_middleware(request: Request, call_next):
                         "detail": "缺少Bearer token"
                     }
                 )
-    
-    response = await call_next(request)
+
+            # 校验令牌签名与有效期，防止伪造/过期令牌进入业务层
+            from services.auth_service import decode_access_token
+
+            token = auth_header[7:].strip()
+            payload = decode_access_token(token)
+            if not payload:
+                return JSONResponse(
+                    status_code=401,
+                    content={
+                        "success": False,
+                        "message": "登录令牌无效或已过期，请重新登录",
+                        "detail": "invalid or expired token"
+                    }
+                )
+            request.state.user_id = payload["uid"]
+
+            # 绑定用户模型上下文：请求内创建的 Agent 自动使用该用户的模型配置
+            from integrations.llm.langchain_client import set_llm_user_context
+
+            llm_ctx_token = set_llm_user_context(payload["uid"])
+
+    try:
+        response = await call_next(request)
+    finally:
+        if llm_ctx_token is not None:
+            from integrations.llm.langchain_client import reset_llm_user_context
+
+            reset_llm_user_context(llm_ctx_token)
     return response
 
 
@@ -187,14 +232,8 @@ app.include_router(requirement.router, prefix="/api/v1")
 app.include_router(testcases.router, prefix="/api/v1")
 app.include_router(project.router, prefix="/api/v1")
 app.include_router(bug.router, prefix="/api/v1")
-app.include_router(change.router, prefix="/api/v1")
-app.include_router(ui_test.router, prefix="/api/v1")
-app.include_router(comprehensive_testcases.router, prefix="/api/v1")
-app.include_router(workflow.router, prefix="/api/v1")
-app.include_router(deep_analysis.router)
 app.include_router(verification.router, prefix="/api/v1")
 app.include_router(linear_workflow.router)
-app.include_router(mindmap_poc.router)
 app.include_router(workflow_graph.router)
 app.include_router(workflow_cases.router)
 app.include_router(llm.router, prefix="/api/v1")

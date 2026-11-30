@@ -35,6 +35,17 @@ class TestCaseEntity(Base):
     requirement_id = Column(String(50))
     project_id = Column(String(50))
     module = Column(String(100))
+
+    # V2 追溯字段（AI 生成用例直接写入本表，P0-3）
+    case_no = Column(String(50), index=True)            # 用例编号（analysis 内唯一）
+    analysis_id = Column(String(50), index=True)        # 来源分析ID
+    main_function = Column(String(200))                 # 主功能
+    sub_function = Column(String(200))                  # 子功能
+    test_point_id = Column(String(100), index=True)     # 来源测试点稳定ID
+    mindmap_version_id = Column(String(50), index=True)  # 生成时的脑图版本
+    source_refs = Column(JSON)                          # 来源引用
+    generation_task_id = Column(String(50), index=True)  # 分批生成任务ID
+    test_result = Column(String(50), default="未执行")   # 测试结果
     
     # 优先级和状态
     priority = Column(Enum(Priority), nullable=False)
@@ -103,6 +114,15 @@ class TestCaseEntity(Base):
             "requirement_id": self.requirement_id,
             "project_id": self.project_id,
             "module": self.module,
+            "case_no": self.case_no,
+            "analysis_id": self.analysis_id,
+            "main_function": self.main_function,
+            "sub_function": self.sub_function,
+            "test_point_id": self.test_point_id,
+            "mindmap_version_id": self.mindmap_version_id,
+            "source_refs": self.source_refs,
+            "generation_task_id": self.generation_task_id,
+            "test_result": self.test_result,
             "priority": _safe_enum_value(self.priority),
             "status": _safe_enum_value(self.status),
             "preconditions": self.preconditions,
@@ -364,6 +384,41 @@ class TestCaseAuditEntity(Base):
         }
 
 
+class TestCaseVersionEntity(Base):
+    """测试用例版本快照 - 每次创建/更新/删除/回滚保存完整快照，支持按版本回滚"""
+    __tablename__ = "test_case_versions"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    test_id = Column(String(50), ForeignKey("test_cases.test_id"), nullable=False, index=True)
+    user_id = Column(String(50), nullable=False, index=True)
+    version = Column(Integer, nullable=False)
+    action = Column(String(20), nullable=False)  # create/update/delete/rollback
+    snapshot = Column(JSON, nullable=False)
+    changed_by = Column(String(100))
+    changed_at = Column(DateTime, default=datetime.now)
+
+    __table_args__ = (
+        Index('ux_test_case_versions_test_version', 'test_id', 'version', unique=True),
+    )
+
+    def __repr__(self):
+        return f"<TestCaseVersionEntity(test_id={self.test_id}, version={self.version})>"
+
+    def to_dict(self, include_snapshot: bool = True):
+        data = {
+            "id": self.id,
+            "test_id": self.test_id,
+            "user_id": self.user_id,
+            "version": self.version,
+            "action": self.action,
+            "changed_by": self.changed_by,
+            "changed_at": self.changed_at.isoformat() if self.changed_at else None,
+        }
+        if include_snapshot:
+            data["snapshot"] = self.snapshot
+        return data
+
+
 class TestCaseDraftEntity(Base):
     """测试用例草稿实体 - 存储临时编辑的测试用例，仅在点击"保存"后持久化到TestCaseEntity"""
     __tablename__ = "test_case_drafts"
@@ -454,6 +509,7 @@ __all__ = [
     "TestRunEntity",
     "TestExecutionEntity",
     "TestCaseAuditEntity",
+    "TestCaseVersionEntity",
     "TestCaseDraftEntity",
     "TestVerificationRecord"
 ]

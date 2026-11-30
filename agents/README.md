@@ -40,6 +40,4 @@ result = agent.parse("需求文档内容...")
 
 ## 编排器
 
-`orchestrator/` 目录包含多Agent协作编排逻辑：
-- `main_orchestrator.py`: 主编排器
-- `workflow_state.py`: 工作流状态管理
+线性编排器 `MainOrchestrator` / `WorkflowState` 已下线，多Agent协作统一由 `orchestrator/graph/` 的 LangGraph 人工审核工作流承担。

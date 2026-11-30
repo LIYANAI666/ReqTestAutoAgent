@@ -3,6 +3,7 @@ LangChain客户端封装
 提供统一的LLM调用接口
 """
 import os
+from contextvars import ContextVar
 from typing import Optional, List, Dict, Any, Callable
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from langchain_core.messages import HumanMessage, SystemMessage, AIMessage
@@ -420,44 +421,94 @@ _llm_client: Optional[LLMClient] = None
 _user_llm_clients: dict = {}
 _embedding_client: Optional[EmbeddingClient] = None
 
+# 当前请求/任务的用户上下文：未显式传 user_id 时，get_llm_client 会读取此值
+_llm_user_context: ContextVar[Optional[str]] = ContextVar("llm_user_context", default=None)
 
-def get_llm_client(user_id: Optional[str] = None) -> LLMClient:
+
+def set_llm_user_context(user_id: Optional[str]):
+    """绑定当前执行上下文的用户，返回用于恢复的 token。"""
+    return _llm_user_context.set(user_id)
+
+
+def reset_llm_user_context(token) -> None:
+    """恢复绑定前的用户上下文。"""
+    try:
+        _llm_user_context.reset(token)
+    except (ValueError, RuntimeError):
+        _llm_user_context.set(None)
+
+
+def get_llm_user_context() -> Optional[str]:
+    return _llm_user_context.get()
+
+
+def _task_model(task: Optional[str]) -> Optional[str]:
+    """解析任务级模型覆盖；未配置返回 None"""
+    if not task:
+        return None
+    return settings.task_model_overrides().get(task)
+
+
+def get_llm_client(user_id: Optional[str] = None, task: Optional[str] = None) -> LLMClient:
     """
     获取LLM客户端实例
 
     Args:
         user_id: 传入时优先使用该用户在「AI 模型管理」中设为默认的配置；
-                 未配置、未启用或密钥不可用时回退到 .env 全局配置
+                 未传入时读取当前请求上下文绑定的用户；
+                 均未配置、未启用或密钥不可用时回退到 .env 全局配置
+        task: 任务类型（analysis / generation 等），命中 LLM_TASK_MODELS 时
+              使用映射模型，base_url 与 api_key 仍复用默认配置
 
     Returns:
         LLMClient实例
     """
     global _llm_client
+    resolved_user_id = user_id or _llm_user_context.get()
+    cache_key = (resolved_user_id, task or "default")
 
-    if user_id:
+    resolved = None
+    if resolved_user_id:
         try:
             from services.llm_config_resolver import resolve_user_llm_settings
 
-            resolved = resolve_user_llm_settings(user_id)
+            resolved = resolve_user_llm_settings(resolved_user_id)
         except Exception as exc:  # 配置解析失败不应阻断既有 .env 回退路径
             logger.warning(f"用户模型配置解析失败，回退全局配置: {exc}")
             resolved = None
 
-        if resolved:
-            cached = _user_llm_clients.get(user_id)
-            if cached and cached[0] == resolved.signature:
-                return cached[1]
-            client = LLMClient(
-                api_key=resolved.api_key,
-                model=resolved.model,
-                base_url=resolved.base_url,
-            )
-            _user_llm_clients[user_id] = (resolved.signature, client)
-            logger.info(
-                f"使用用户默认模型配置: user={user_id}, config={resolved.config_id}, "
-                f"model={resolved.model}, base_url={resolved.base_url}"
-            )
-            return client
+    # 优先级：用户任务模型 > 全局 LLM_TASK_MODELS > 用户默认模型
+    user_task_model = None
+    if resolved and task:
+        user_task_model = (getattr(resolved, "task_models", None) or {}).get(task)
+    task_model = user_task_model or _task_model(task)
+
+    if resolved:
+        signature = f"{resolved.signature}|{task_model or ''}"
+        cached = _user_llm_clients.get(cache_key)
+        if cached and cached[0] == signature:
+            return cached[1]
+        client = LLMClient(
+            api_key=resolved.api_key,
+            model=task_model or resolved.model,
+            base_url=resolved.base_url,
+        )
+        _user_llm_clients[cache_key] = (signature, client)
+        logger.info(
+            f"使用用户模型配置: user={resolved_user_id}, config={resolved.config_id}, "
+            f"task={task or 'default'}, model={task_model or resolved.model}, "
+            f"base_url={resolved.base_url}"
+        )
+        return client
+
+    if task_model:
+        cached = _user_llm_clients.get(cache_key)
+        if cached and cached[0] == task_model:
+            return cached[1]
+        client = LLMClient(model=task_model)
+        _user_llm_clients[cache_key] = (task_model, client)
+        logger.info(f"使用任务模型配置: task={task}, model={task_model}")
+        return client
 
     if _llm_client is None:
         _llm_client = LLMClient()

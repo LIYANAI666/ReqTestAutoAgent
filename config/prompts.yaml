@@ -1,123 +1,144 @@
-# Prompt模板配置
-# 用于LangChain的Prompt模板管理
+# Prompt 模板库（由 scripts/export_prompts.py 生成）
+# 调整文案后请提升对应 version；PROMPTS_ENABLED=false 可回退内置模板
 
-requirement_analysis:
-  template: |
-    你是一个专业的需求分析师。请分析以下需求文档，提取关键信息。
-    
-    需求文档：
-    {requirement_text}
-    
-    请按以下格式输出：
-    1. 功能点列表
-    2. 输入字段及约束条件
-    3. 输出字段
-    4. 业务规则
-    5. 异常场景
-    
+boundary_value_generation:
   input_variables:
-    - requirement_text
-
-test_case_generation:
-  template: |
-    你是一个专业的测试工程师。请基于以下信息生成测试用例。
-    
-    功能描述：
-    {function_description}
-    
-    输入字段：
-    {input_fields}
-    
-    测试方法：
-    {test_methods}
-    
-    请按以下格式生成测试用例：
-    - 用例ID
-    - 用例标题
-    - 测试步骤
-    - 预期结果
-    - 优先级
-    
-  input_variables:
-    - function_description
-    - input_fields
-    - test_methods
-
-equivalence_class:
-  template: |
-    请对以下输入字段进行等价类划分。
-    
-    字段名：{field_name}
-    字段类型：{field_type}
-    约束条件：{constraints}
-    
-    请输出：
-    1. 有效等价类（至少2个）
-    2. 无效等价类（至少3个）
-    3. 每个等价类的代表值
-    
-  input_variables:
-    - field_name
-    - field_type
-    - constraints
-
-boundary_value:
-  template: |
-    请对以下输入字段进行边界值分析。
-    
-    字段名：{field_name}
-    字段类型：{field_type}
-    取值范围：{value_range}
-    
-    请输出所有边界点及其预期结果：
-    - 最小边界-1
-    - 最小边界
-    - 最小边界+1
-    - 正常值
-    - 最大边界-1
-    - 最大边界
-    - 最大边界+1
-    
-  input_variables:
-    - field_name
-    - field_type
-    - value_range
-
+  - field_name
+  - value_range
+  template: "你是一个专业的测试工程师。请对以下输入字段进行边界值分析。\n\n字段名：{field_name}\n取值范围：{value_range}\n\
+    \n请按以下JSON格式输出边界值分析结果：\n{{\n    \"boundary_points\": [\n        {{\n         \
+    \   \"value\": \"边界值\",\n            \"type\": \"最小值-1/最小值/最小值+1/正常值/最大值-1/最大值/最大值+1\"\
+    ,\n            \"expected_result\": \"预期结果\",\n            \"test_case_title\"\
+    : \"测试用例标题\"\n        }}\n    ]\n}}\n\n只输出JSON。"
+  version: 1
 bug_analysis:
-  template: |
-    请分析以下BUG，提取关键信息。
-    
-    BUG标题：{bug_title}
-    BUG描述：{bug_description}
-    复现步骤：{reproduction_steps}
-    
-    请输出：
-    1. BUG类型
-    2. 根本原因
-    3. 影响范围
-    4. 预防措施
-    
   input_variables:
-    - bug_title
-    - bug_description
-    - reproduction_steps
-
+  - bug_description
+  - bug_title
+  - reproduction_steps
+  template: "你是一个专业的测试分析师。请分析以下BUG，提取关键信息。\n\nBUG标题：{bug_title}\nBUG描述：{bug_description}\n\
+    复现步骤：\n{reproduction_steps}\n\n请按以下JSON格式输出分析结果：\n{{\n    \"bug_type\": \"BUG类型（功能缺陷/性能问题/界面问题/安全问题等）\"\
+    ,\n    \"root_cause\": \"根本原因分析\",\n    \"impact_scope\": \"影响范围\",\n    \"related_functions\"\
+    : [\"相关功能1\", \"相关功能2\"],\n    \"prevention_measures\": [\"预防措施1\", \"预防措施2\"\
+    ],\n    \"related_test_scenarios\": [\"相关测试场景1\", \"相关测试场景2\"]\n}}\n\n只输出JSON。"
+  version: 1
+bug_similarity_search:
+  input_variables:
+  - historical_bugs
+  - query_bug
+  template: "你是一个专业的测试分析师。请找出与以下BUG最相似的历史BUG。\n\n当前BUG：\n{query_bug}\n\n历史BUG列表：\n\
+    {historical_bugs}\n\n请按以下JSON格式输出相似BUG：\n{{\n    \"similar_bugs\": [\n       \
+    \ {{\n            \"bug_id\": \"BUG001\",\n            \"similarity_score\": 0.85,\n\
+    \            \"similarity_reasons\": [\"相似原因1\", \"相似原因2\"],\n            \"lessons_learned\"\
+    : \"从这个BUG学到的经验\"\n        }}\n    ]\n}}\n\n只输出JSON。"
+  version: 1
 change_detection:
-  template: |
-    请比较两个需求文档的差异。
-    
-    原需求：
-    {original_requirement}
-    
-    新需求：
-    {new_requirement}
-    
-    请输出：
-    1. 新增功能点
-    2. 修改功能点
-    3. 删除功能点
-    4. 受影响的测试用例类型
-    
   input_variables:
-    - original_requirement
-    - new_requirement
+  - new_requirement
+  - original_requirement
+  template: "你是一个专业的需求分析师。请比较两个需求文档的差异。\n\n原需求：\n{original_requirement}\n\n新需求：\n\
+    {new_requirement}\n\n请按以下JSON格式输出变更分析：\n{{\n    \"changes\": [\n        {{\n \
+    \           \"change_type\": \"新增/修改/删除\",\n            \"element\": \"变更的元素\"\
+    ,\n            \"old_value\": \"旧值（如适用）\",\n            \"new_value\": \"新值（如适用）\"\
+    ,\n            \"impact\": \"影响分析\"\n        }}\n    ],\n    \"affected_test_cases\"\
+    : [\"需要更新的用例ID或类型\"],\n    \"risk_level\": \"高/中/低\"\n}}\n\n只输出JSON。"
+  version: 1
+equivalence_class_generation:
+  input_variables:
+  - constraints
+  - field_name
+  - field_type
+  template: "你是一个专业的测试工程师。请对以下输入字段进行等价类划分。\n\n字段名：{field_name}\n字段类型：{field_type}\n\
+    约束条件：{constraints}\n\n请按以下JSON格式输出等价类划分结果：\n{{\n    \"valid_equivalence_classes\"\
+    : [\n        {{\n            \"class_id\": \"EC01\",\n            \"description\"\
+    : \"有效等价类描述\",\n            \"representative_values\": [\"代表值1\", \"代表值2\"],\n\
+    \            \"reason\": \"为什么这些值属于同一等价类\"\n        }}\n    ],\n    \"invalid_equivalence_classes\"\
+    : [\n        {{\n            \"class_id\": \"EC11\",\n            \"description\"\
+    : \"无效等价类描述\",\n            \"representative_values\": [\"代表值1\"],\n         \
+    \   \"reason\": \"为什么这些值会导致错误\"\n        }}\n    ]\n}}\n\n只输出JSON。"
+  version: 1
+requirement_analysis:
+  input_variables:
+  - requirement_text
+  template: "你是一个专业的需求分析师。请分析以下需求文档，提取关键信息。\n\n需求文档：\n{requirement_text}\n\n请按以下JSON格式输出分析结果：\n\
+    {{\n    \"function_points\": [\n        {{\n            \"name\": \"功能点名称\",\n\
+    \            \"description\": \"功能点描述\",\n            \"input_fields\": [\"字段1\"\
+    , \"字段2\"],\n            \"output_fields\": [\"输出1\"],\n            \"business_rules\"\
+    : [\"规则1\", \"规则2\"]\n        }}\n    ],\n    \"business_rules\": [\"业务规则1\",\
+    \ \"业务规则2\"],\n    \"exception_scenarios\": [\"异常场景1\", \"异常场景2\"],\n    \"input_fields\"\
+    : [\n        {{\n            \"name\": \"字段名\",\n            \"type\": \"string/integer/float/boolean\"\
+    ,\n            \"constraints\": \"约束条件\",\n            \"required\": true/false\n\
+    \        }}\n    ],\n    \"output_fields\": [\"输出字段1\", \"输出字段2\"]\n}}\n\n只输出JSON，不要添加任何解释。"
+  version: 1
+requirement_summary:
+  input_variables:
+  - requirement_text
+  template: '你是一个专业的需求分析师。请简洁地总结以下需求的核心功能。
+
+
+    需求文档：
+
+    {requirement_text}
+
+
+    请输出：
+
+    1. 核心功能（不超过3点）
+
+    2. 关键输入字段
+
+    3. 预期输出结果
+
+
+    简洁回答，每点不超过一句话。'
+  version: 1
+scenario_test_generation:
+  input_variables:
+  - alternative_flows
+  - business_flow
+  template: "你是一个专业的测试工程师。请基于业务流程生成场景测试用例。\n\n基本流程：\n{business_flow}\n\n备选流程（异常场景）：\n\
+    {alternative_flows}\n\n请按以下JSON格式输出场景测试用例：\n{{\n    \"scenarios\": [\n       \
+    \ {{\n            \"scenario_id\": \"SC01\",\n            \"title\": \"场景标题\"\
+    ,\n            \"description\": \"场景描述\",\n            \"flow\": [\"步骤1\", \"\
+    步骤2\", \"步骤3\"],\n            \"test_data\": {{\"key\": \"value\"}},\n       \
+    \     \"expected_result\": \"预期结果\",\n            \"priority\": \"P0/P1/P2\"\n\
+    \        }}\n    ]\n}}\n\n只输出JSON。"
+  version: 1
+testcase_generation:
+  input_variables:
+  - function_description
+  - input_fields
+  - test_methods
+  template: "你是一个专业的测试工程师。请基于以下信息生成测试用例。\n\n功能描述：\n{function_description}\n\n输入字段：\n\
+    {input_fields}\n\n测试方法：\n{test_methods}\n\n请按以下JSON格式输出测试用例：\n{{\n    \"test_cases\"\
+    : [\n        {{\n            \"test_id\": \"TC001\",\n            \"title\": \"\
+    用例标题\",\n            \"test_method\": \"使用的测试方法\",\n            \"preconditions\"\
+    : [\"前置条件1\", \"前置条件2\"],\n            \"steps\": [\n                {{\n    \
+    \                \"step_number\": 1,\n                    \"action\": \"操作描述\"\
+    ,\n                    \"expected_result\": \"预期结果\"\n                }}\n   \
+    \         ],\n            \"test_data\": {{\"字段名\": \"测试值\"}},\n            \"\
+    expected_result\": \"整体预期结果\",\n            \"priority\": \"P0/P1/P2\",\n    \
+    \        \"tags\": [\"标签1\", \"标签2\"]\n        }}\n    ]\n}}\n\n只输出JSON。"
+  version: 1
+testcase_review:
+  input_variables:
+  - testcase_content
+  template: '你是一个资深测试专家。请评审以下测试用例，指出问题并提供改进建议。
+
+
+    测试用例：
+
+    {testcase_content}
+
+
+    请输出：
+
+    1. 优点（1-2点）
+
+    2. 问题（2-3点）
+
+    3. 改进建议（2-3条）
+
+
+    简洁专业地回答。'
+  version: 1

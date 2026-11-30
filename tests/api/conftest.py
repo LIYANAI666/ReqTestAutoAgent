@@ -37,9 +37,12 @@ def test_app():
 
 @pytest.fixture(scope="session")
 def client(test_app):
-    """创建测试客户端（带默认认证头，绕过全局Token中间件）"""
+    """创建测试客户端（带真实签名的认证头，通过全局Token中间件）"""
     from fastapi.testclient import TestClient
-    
+    from services.auth_service import create_access_token
+
+    token = create_access_token(MOCK_USER_ID)
+
     class AuthenticatedTestClient(TestClient):
         """自动添加Authorization头的测试客户端"""
         def request(self, method, url, **kwargs):
@@ -48,7 +51,7 @@ def client(test_app):
                 headers = {}
             if isinstance(headers, (dict,)):
                 headers = dict(headers)
-                headers.setdefault("Authorization", "Bearer test-mock-token")
+                headers.setdefault("Authorization", f"Bearer {token}")
             kwargs["headers"] = headers
             return super().request(method, url, **kwargs)
     
@@ -58,6 +61,7 @@ def client(test_app):
 @pytest.fixture(scope="session", autouse=True)
 def setup_test_db():
     """Setup test database before all tests"""
+    import data.entities  # noqa: F401  确保全部 ORM 模型已注册到 metadata
     from data.database import get_database
     db = get_database()
     # 先清理上一次运行可能残留的表结构，避免旧 schema / 旧索引导致
@@ -91,6 +95,8 @@ def clean_test_data(test_app):
         session.execute(text("DELETE FROM workflow_mind_maps"))
         session.execute(text("DELETE FROM mindmap_versions"))
         session.execute(text("DELETE FROM test_case_audits"))
+        session.execute(text("DELETE FROM test_case_versions"))
+        session.execute(text("DELETE FROM user_llm_task_models"))
         session.execute(text("DELETE FROM test_executions"))
         session.execute(text("DELETE FROM suite_case_relations"))
         session.execute(text("DELETE FROM test_runs"))

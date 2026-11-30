@@ -5,6 +5,8 @@ import { icons } from '@/icons';
 import { ElMessage } from 'element-plus';
 import { getCaptcha, verifyCaptcha } from '@/utils/captcha';
 import type { LoginType } from '@/stores/user';
+import { useI18n } from '@/i18n';
+const { t } = useI18n();
 const router = useRouter();
 const userStore = useUserStore();
 // 当前视图模式：login 或 register
@@ -75,8 +77,8 @@ const showRegisterConfirmPwd = ref(false);
 const registerPwdStrength = ref(0);
 // 登录方式选项
 const loginOptions = [
- { value: 'username', label: '账号密码登录' },
- { value: 'phone', label: '手机验证码登录' }
+ { value: 'username', labelKey: 'login.accountLogin' },
+ { value: 'phone', labelKey: 'login.phoneLogin' }
 ];
 // 刷新登录图片验证码
 function refreshLoginCaptcha() {
@@ -139,93 +141,93 @@ function switchRegisterMode(mode: 'phone' | 'email') {
 function validateLoginUsername(): string {
  const value = loginForm.value.username.trim();
  if (!value)
- return '请输入用户名';
+ return t('login.usernameRequired');
  if (value.length < 4)
- return '用户名长度不能少于 4 位';
+ return t('login.usernameTooShort');
  if (value.length > 32)
- return '用户名长度不能超过 32 位';
+ return t('login.usernameTooLong');
  if (!/^[a-zA-Z0-9_-]+$/.test(value))
- return '用户名只能包含字母、数字、下划线和短横杠';
+ return t('login.usernameCharset');
  if (/^\d+$/.test(value))
- return '用户名不能纯数字';
+ return t('login.usernameAllDigits');
  if (/^[a-zA-Z]+$/.test(value) && value.length < 6)
  // TEMP_DEV: allow admin user for testing
- return value === 'admin' ? '' : '用户名不能纯字母（至少 6 位）';
+ return value === 'admin' ? '' : t('login.usernameAllLetters');
  const sensitiveWords = ['root', 'super', 'test', 'guest', 'system', 'master', 'owner', 'null', 'undefined', 'anonymous', 'user', 'demo', 'temp', 'default'];
  // TEMP_DEV: 'admin' removed from sensitive words for testing
  if (sensitiveWords.includes(value.toLowerCase()))
- return `用户名不能使用敏感词：${value}`;
+ return t('login.usernameSensitive', { word: value });
  const keywords = ['select', 'insert', 'update', 'delete', 'drop', 'create', 'alter', 'truncate', 'union', 'exec', 'script'];
  if (keywords.some(k => value.toLowerCase().includes(k)))
- return '用户名不能包含系统关键字';
+ return t('login.usernameKeyword');
  if (value.startsWith('_') || value.startsWith('-'))
- return '用户名不能以下划线或短横杠开头';
+ return t('login.usernameStartChar');
  if (value.endsWith('_') || value.endsWith('-'))
- return '用户名不能以下划线或短横杠结尾';
+ return t('login.usernameEndChar');
  if (value.includes('__') || value.includes('--'))
- return '用户名不能包含连续的下划线或短横杠';
+ return t('login.usernameRepeatChar');
  return '';
 }
 function validateLoginPhone(): string {
  const value = loginForm.value.username.trim();
  if (!value)
- return '请输入手机号';
+ return t('login.phoneRequired');
  if (!/^1[3-9]\d{9}$/.test(value))
- return '请输入正确的11位手机号';
+ return t('login.phoneInvalid');
  return '';
 }
 function validateLoginPassword(): string {
  const value = loginForm.value.password;
  if (!value)
- return '请输入密码';
+ return t('login.passwordRequired');
  // TEMP_DEV: simplified for testing
  if (value.length < 6)
- return '密码长度不能少于 6 位';
+ return t('login.passwordTooShort');
  return '';
 }
 function validateLoginCaptcha(): string {
  if (!loginForm.value.captcha)
- return '请输入验证码';
+ return t('login.captchaRequired');
  if (!verifyCaptcha(loginForm.value.captcha))
- return '验证码错误';
+ return t('login.captchaInvalid');
  return '';
 }
 function validateLoginSmsCode(): string {
  if (!loginForm.value.smsCode)
- return '请输入验证码';
+ return t('login.captchaRequired');
  if (!/^\d{4,6}$/.test(loginForm.value.smsCode))
- return '请输入正确的验证码格式';
+ return t('login.smsCodeFormat');
  return '';
 }
 // ========== 注册验证函数 ==========
 function validateRegisterPhone(): string {
  const value = registerForm.value.phone.trim();
  if (!value)
- return '请输入手机号';
+ return t('login.phoneRequired');
  if (!/^1[3-9]\d{9}$/.test(value))
- return '请输入正确的11位手机号';
+ return t('login.phoneInvalid');
  return '';
 }
 function validateRegisterImageCaptcha(): string {
  if (!registerForm.value.imageCaptcha)
- return '请输入图形验证码';
+ return t('login.imageCaptchaRequired');
  return '';
 }
 function validateRegisterSmsCode(): string {
  if (!registerForm.value.smsCode)
- return '请输入短信验证码';
+ return t('login.smsCodeRequired');
  if (!/^\d{6}$/.test(registerForm.value.smsCode))
- return '请输入正确的6位验证码';
+ return t('login.smsCodeInvalid');
  return '';
 }
 function validateRegisterPassword(): string {
  const value = registerForm.value.password;
  if (!value)
- return '请输入密码';
+ return t('login.passwordRequired');
  if (value.length < 8)
- return '密码长度不能少于 8 位';
+ return t('login.passwordMin8');
  if (value.length > 20)
- return '密码长度不能超过 20 位';
+ return t('login.passwordMax20');
  let hasUpper = false, hasLower = false, hasNumber = false;
  for (const char of value) {
  if (char >= 'A' && char <= 'Z')
@@ -236,43 +238,43 @@ function validateRegisterPassword(): string {
  hasNumber = true;
  }
  if (!hasUpper || !hasLower || !hasNumber)
- return '密码必须包含大写字母、小写字母和数字';
+ return t('login.passwordComplexity');
  const weakPasswords = ['123456', '12345678', 'password', 'qwerty', 'abc123', '111111', '123123', 'admin', 'root', 'test', '123456789', '000000'];
  if (weakPasswords.includes(value.toLowerCase()))
- return '密码过于简单，请使用更复杂的密码';
+ return t('login.passwordTooWeak');
  return '';
 }
 function validateRegisterConfirmPassword(): string {
  if (!registerForm.value.confirmPassword)
- return '请确认密码';
+ return t('login.confirmPasswordRequired');
  if (registerForm.value.confirmPassword !== registerForm.value.password)
- return '两次输入的密码不一致';
+ return t('login.passwordMismatch');
  return '';
 }
 // ========== 邮箱注册验证函数 ==========
 function validateEmailRegisterEmail(): string {
   const value = registerForm.value.emailRegisterEmail.trim();
-  if (!value) return '请输入邮箱';
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return '请输入正确的邮箱格式';
+  if (!value) return t('login.emailRequired');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return t('login.emailInvalid');
   return '';
 }
 function validateEmailRegisterPassword(): string {
   const value = registerForm.value.password;
-  if (!value) return '请输入密码';
-  if (value.length < 8) return '密码长度不能少于 8 位';
-  if (value.length > 20) return '密码长度不能超过 20 位';
+  if (!value) return t('login.passwordRequired');
+  if (value.length < 8) return t('login.passwordMin8');
+  if (value.length > 20) return t('login.passwordMax20');
   let hasUpper = false, hasLower = false, hasNumber = false;
   for (const char of value) {
     if (char >= 'A' && char <= 'Z') hasUpper = true;
     else if (char >= 'a' && char <= 'z') hasLower = true;
     else if (char >= '0' && char <= '9') hasNumber = true;
   }
-  if (!hasUpper || !hasLower || !hasNumber) return '密码必须包含大写字母、小写字母和数字';
+  if (!hasUpper || !hasLower || !hasNumber) return t('login.passwordComplexity');
   return '';
 }
 function validateEmailRegisterConfirmPassword(): string {
-  if (!registerForm.value.confirmPassword) return '请确认密码';
-  if (registerForm.value.confirmPassword !== registerForm.value.password) return '两次输入的密码不一致';
+  if (!registerForm.value.confirmPassword) return t('login.confirmPasswordRequired');
+  if (registerForm.value.confirmPassword !== registerForm.value.password) return t('login.passwordMismatch');
   return '';
 }
 // ========== 失焦验证 ==========
@@ -340,7 +342,7 @@ async function sendLoginSmsCode() {
  }
  }
  catch {
- ElMessage.error('发送失败，请稍后重试');
+ ElMessage.error(t('login.sendCodeFailed'));
  }
 }
 async function sendRegisterSmsCode() {
@@ -371,7 +373,7 @@ async function sendRegisterSmsCode() {
  }
  }
  catch {
- ElMessage.error('发送失败，请稍后重试');
+ ElMessage.error(t('login.sendCodeFailed'));
  }
 }
 function startLoginSmsCountdown() {
@@ -416,7 +418,7 @@ async function handleLogin() {
       result = await userStore.loginByUsername(loginForm.value.username, loginForm.value.password);
     }
     if (result.success) {
-      ElMessage.success('登录成功');
+      ElMessage.success(t('login.loginSuccess'));
       if (rememberMe.value) {
         localStorage.setItem('remember_me', 'true');
       }
@@ -424,12 +426,12 @@ async function handleLogin() {
     }
     else {
       if (result.needRegister) {
-        ElMessage.warning(result.message || '用户未注册，请先注册');
+        ElMessage.warning(result.message || t('login.needRegister'));
         setTimeout(() => {
           currentView.value = 'register';
         }, 1500);
       } else {
-        ElMessage.error(result.message || '登录失败');
+        ElMessage.error(result.message || t('login.loginFailed'));
       }
       if (loginType.value === 'username') {
         refreshLoginCaptcha();
@@ -471,7 +473,7 @@ async function handleRegister() {
       });
       const data = await response.json();
       if (response.ok && data.success) {
-        ElMessage.success('注册成功！正在为您登录...');
+        ElMessage.success(t('login.registerSuccess'));
         const loginResult = await userStore.loginByUsername(
           registerForm.value.emailRegisterUsername || registerForm.value.emailRegisterEmail.split('@')[0],
           registerForm.value.password
@@ -479,20 +481,20 @@ async function handleRegister() {
         if (loginResult.success) {
           setTimeout(() => { router.push('/dashboard'); }, 500);
         } else {
-          ElMessage.warning('自动登录失败，请手动登录');
+          ElMessage.warning(t('login.autoLoginFailed'));
           switchView('login');
         }
       } else {
         if (data.need_login) {
-          ElMessage.warning(data.message || '该账号已被注册，请直接登录');
+          ElMessage.warning(data.message || t('login.accountExists'));
           setTimeout(() => { currentView.value = 'login'; }, 1500);
         } else {
-          ElMessage.error(data.message || data.detail || '注册失败');
+          ElMessage.error(data.message || data.detail || t('login.registerFailed'));
         }
       }
     } catch (error: any) {
       console.error('注册失败:', error);
-      ElMessage.error(error?.response?.data?.message || error?.message || '注册失败，请稍后重试');
+      ElMessage.error(error?.response?.data?.message || error?.message || t('login.registerFailedRetry'));
     } finally {
       loading.value = false;
     }
@@ -532,7 +534,7 @@ async function handleRegister() {
     const data = await response.json();
     if (response.ok) {
       if (data.success) {
-        ElMessage.success('注册成功！正在为您登录...');
+        ElMessage.success(t('login.registerSuccess'));
         // 自动登录 - 使用手机号作为用户名
         const loginResult = await userStore.loginByUsername(registerForm.value.phone, registerForm.value.password);
         if (loginResult.success) {
@@ -540,23 +542,23 @@ async function handleRegister() {
             router.push('/dashboard');
           }, 500);
         } else {
-          ElMessage.warning('自动登录失败，请手动登录');
+          ElMessage.warning(t('login.autoLoginFailed'));
           switchView('login');
         }
       } else {
         if (data.need_login) {
-          ElMessage.warning(data.message || '该账号已被注册，请直接登录');
+          ElMessage.warning(data.message || t('login.accountExists'));
           setTimeout(() => {
             currentView.value = 'login';
           }, 1500);
         } else {
-          ElMessage.error(data.message || '注册失败');
+          ElMessage.error(data.message || t('login.registerFailed'));
         }
       }
     } else {
-      const errorMessage = data.message || data.detail || `注册失败（状态码：${response.status}）`;
+      const errorMessage = data.message || data.detail || t('login.registerFailedStatus', { status: response.status });
       if (data.need_login) {
-        ElMessage.warning(errorMessage || '该账号已被注册，请直接登录');
+        ElMessage.warning(errorMessage || t('login.accountExists'));
         setTimeout(() => {
           currentView.value = 'login';
         }, 1500);
@@ -566,7 +568,7 @@ async function handleRegister() {
     }
   } catch (error: any) {
     console.error('注册失败:', error);
-    const errorMsg = error?.response?.data?.message || error?.response?.data?.detail || error?.message || '注册失败，请稍后重试';
+    const errorMsg = error?.response?.data?.message || error?.response?.data?.detail || error?.message || t('login.registerFailedRetry');
     ElMessage.error(errorMsg);
   } finally {
     loading.value = false;
@@ -606,8 +608,8 @@ onMounted(() => {
     <div class="login-left">
       <div class="brand-section">
         <div class="logo-text">
-          <h1>测试用例智能生成Agent</h1>
-          <p>AI驱动的智能测试用例生成平台</p>
+          <h1>{{ t('login.brandTitle') }}</h1>
+          <p>{{ t('login.brandSubtitle') }}</p>
         </div>
       </div>
       <div class="feature-section">
@@ -616,8 +618,8 @@ onMounted(() => {
             <component :is="icons.Wand2Icon" class="w-6 h-6" />
           </div>
           <div class="feature-content">
-            <h3>智能生成</h3>
-            <p>基于AI技术自动生成高质量测试用例</p>
+            <h3>{{ t('login.featureGenerate') }}</h3>
+            <p>{{ t('login.featureGenerateDesc') }}</p>
           </div>
         </div>
         <div class="feature-item">
@@ -625,8 +627,8 @@ onMounted(() => {
             <component :is="icons.CheckCircleIcon" class="w-6 h-6" />
           </div>
           <div class="feature-content">
-            <h3>覆盖全面</h3>
-            <p>支持多种测试类型</p>
+            <h3>{{ t('login.featureCoverage') }}</h3>
+            <p>{{ t('login.featureCoverageDesc') }}</p>
           </div>
         </div>
         <div class="feature-item">
@@ -634,8 +636,8 @@ onMounted(() => {
             <component :is="icons.TrendingUpIcon" class="w-6 h-6" />
           </div>
           <div class="feature-content">
-            <h3>效率提升</h3>
-            <p>大幅提升测试用例编写效率</p>
+            <h3>{{ t('login.featureEfficiency') }}</h3>
+            <p>{{ t('login.featureEfficiencyDesc') }}</p>
           </div>
         </div>
       </div>
@@ -651,22 +653,22 @@ onMounted(() => {
               :class="{ active: currentView === 'login' }"
               @click="switchView('login')"
             >
-              登录
+              {{ t('nav.login') }}
             </button>
             <button 
               class="tab-btn" 
               :class="{ active: currentView === 'register' }"
               @click="switchView('register')"
             >
-              注册
+              {{ t('login.register') }}
             </button>
           </div>
           
           <!-- 登录表单 -->
           <template v-if="currentView === 'login'">
             <div class="card-header">
-              <h2 class="card-title">欢迎回来</h2>
-              <p class="card-subtitle">请登录您的账户</p>
+              <h2 class="card-title">{{ t('login.welcomeBack') }}</h2>
+              <p class="card-subtitle">{{ t('login.subtitle') }}</p>
             </div>
             
             <form @submit.prevent="handleLogin" class="login-form">
@@ -676,7 +678,7 @@ onMounted(() => {
                   <input 
                     v-model="loginForm.username" 
                     type="text" 
-                    :placeholder="loginType === 'phone' ? '请输入手机号' : '请输入用户名'" 
+                    :placeholder="loginType === 'phone' ? t('login.phonePlaceholder') : t('login.usernamePlaceholder')" 
                     class="form-input username-input" 
                     :class="{ 'error': loginErrors.username }"
                     autofocus 
@@ -692,12 +694,12 @@ onMounted(() => {
                   <input 
                     v-model="loginForm.password" 
                     :type="showLoginPwd ? 'text' : 'password'" 
-                    placeholder="请输入密码" 
+                    :placeholder="t('login.passwordPlaceholder')" 
                     class="form-input password-input" 
                     :class="{ 'error': loginErrors.password }"
                     @blur="onLoginPasswordBlur"
                   />
-                  <button type="button" class="pwd-toggle-btn" @click="showLoginPwd = !showLoginPwd" :title="showLoginPwd ? '隐藏密码' : '显示密码'">
+                  <button type="button" class="pwd-toggle-btn" @click="showLoginPwd = !showLoginPwd" :title="showLoginPwd ? t('login.hidePassword') : t('login.showPassword')">
                     <component :is="showLoginPwd ? icons.EyeOffIcon : icons.EyeIcon" class="pwd-toggle-icon" />
                   </button>
                 </div>
@@ -711,7 +713,7 @@ onMounted(() => {
                     <input 
                       v-model="loginForm.smsCode" 
                       type="text" 
-                      placeholder="请输入验证码" 
+                      :placeholder="t('login.captchaPlaceholder')" 
                       class="form-input captcha-input" 
                       :class="{ 'error': loginErrors.smsCode }"
                       @blur="onLoginSmsCodeBlur"
@@ -722,20 +724,20 @@ onMounted(() => {
                       :disabled="loginSmsCountdown > 0" 
                       @click="sendLoginSmsCode"
                     >
-                      {{ loginSmsCountdown > 0 ? `${loginSmsCountdown}s` : '获取验证码' }}
+                      {{ loginSmsCountdown > 0 ? `${loginSmsCountdown}s` : t('login.getCode') }}
                     </button>
                   </template>
                   <template v-else>
                     <input 
                       v-model="loginForm.captcha" 
                       type="text" 
-                      placeholder="请输入验证码" 
+                      :placeholder="t('login.captchaPlaceholder')" 
                       class="form-input captcha-input" 
                       :class="{ 'error': loginErrors.captcha }"
                       @blur="onLoginCaptchaBlur"
                     />
                     <div class="captcha-box" @click="refreshLoginCaptcha">
-                      <img :src="loginCaptchaImage" alt="验证码" class="captcha-img" />
+                      <img :src="loginCaptchaImage" :alt="t('login.captchaAlt')" class="captcha-img" />
                     </div>
                   </template>
                 </div>
@@ -746,7 +748,7 @@ onMounted(() => {
               
               <!-- 登录方式切换链接 -->
               <div class="login-type-switch">
-                <span class="switch-hint">其他登录方式：</span>
+                <span class="switch-hint">{{ t('login.otherLoginMethods') }}</span>
                 <a 
                   v-for="option in loginOptions.filter(o => o.value !== loginType)" 
                   :key="option.value"
@@ -754,7 +756,7 @@ onMounted(() => {
                   class="switch-link"
                   @click="switchLoginType(option.value as LoginType)"
                 >
-                  {{ option.label }}
+                  {{ t(option.labelKey) }}
                 </a>
               </div>
               
@@ -762,16 +764,16 @@ onMounted(() => {
               <div class="login-extra">
                 <label class="remember-me">
                   <input v-model="rememberMe" type="checkbox" class="remember-checkbox" />
-                  <span class="remember-text">记住我</span>
+                  <span class="remember-text">{{ t('login.rememberMe') }}</span>
                 </label>
-                <a href="javascript:void(0)" class="forgot-pwd-link" @click="ElMessage.info('请联系管理员重置密码')">忘记密码？</a>
+                <a href="javascript:void(0)" class="forgot-pwd-link" @click="ElMessage.info(t('login.contactAdminReset'))">{{ t('login.forgotPassword') }}</a>
               </div>
               
               <button type="submit" class="login-btn" :disabled="loading">
-                <span v-if="!loading">登 录</span>
+                <span v-if="!loading">{{ t('login.loginButton') }}</span>
                 <span v-else class="loading-state">
                   <span class="loading-spinner"></span>
-                  登录中...
+                  {{ t('login.loggingIn') }}
                 </span>
               </button>
             </form>
@@ -780,8 +782,8 @@ onMounted(() => {
           <!-- 注册表单 -->
           <template v-else>
             <div class="card-header">
-              <h2 class="card-title">创建账户</h2>
-              <p class="card-subtitle">请填写注册信息</p>
+              <h2 class="card-title">{{ t('login.createAccount') }}</h2>
+              <p class="card-subtitle">{{ t('login.registerSubtitle') }}</p>
             </div>
             
             <form @submit.prevent="handleRegister" class="register-form">
@@ -793,7 +795,7 @@ onMounted(() => {
                   :class="{ active: registerMode === 'phone' }"
                   @click="switchRegisterMode('phone')"
                 >
-                  手机号注册
+                  {{ t('login.phoneRegister') }}
                 </button>
                 <button 
                   type="button" 
@@ -801,7 +803,7 @@ onMounted(() => {
                   :class="{ active: registerMode === 'email' }"
                   @click="switchRegisterMode('email')"
                 >
-                  邮箱注册
+                  {{ t('login.emailRegister') }}
                 </button>
               </div>
               
@@ -813,7 +815,7 @@ onMounted(() => {
                     <input 
                       v-model="registerForm.emailRegisterEmail" 
                       type="email" 
-                      placeholder="请输入邮箱" 
+                      :placeholder="t('login.emailPlaceholder')" 
                       class="form-input"
                       @blur="() => { const err = validateEmailRegisterEmail(); if (err) ElMessage.error(err); }"
                     />
@@ -825,7 +827,7 @@ onMounted(() => {
                     <input 
                       v-model="registerForm.emailRegisterUsername" 
                       type="text" 
-                      placeholder="设置用户名（可选，不填则使用邮箱前缀）" 
+                      :placeholder="t('login.usernameOptionalPlaceholder')" 
                       class="form-input"
                     />
                   </div>
@@ -836,7 +838,7 @@ onMounted(() => {
                     <input 
                       v-model="registerForm.emailRegisterNickname" 
                       type="text" 
-                      placeholder="设置昵称（可选）" 
+                      :placeholder="t('login.nicknamePlaceholder')" 
                       class="form-input"
                     />
                   </div>
@@ -847,10 +849,10 @@ onMounted(() => {
                     <input 
                       v-model="registerForm.password" 
                       :type="showRegisterPwd ? 'text' : 'password'" 
-                      placeholder="请输入密码（8-20位，包含大小写字母和数字）" 
+                      :placeholder="t('login.emailPasswordPlaceholder')" 
                       class="form-input"
                     />
-                    <button type="button" class="pwd-toggle-btn" @click="showRegisterPwd = !showRegisterPwd" :title="showRegisterPwd ? '隐藏密码' : '显示密码'">
+                    <button type="button" class="pwd-toggle-btn" @click="showRegisterPwd = !showRegisterPwd" :title="showRegisterPwd ? t('login.hidePassword') : t('login.showPassword')">
                       <component :is="showRegisterPwd ? icons.EyeOffIcon : icons.EyeIcon" class="pwd-toggle-icon" />
                     </button>
                   </div>
@@ -858,10 +860,10 @@ onMounted(() => {
                     <div class="pwd-strength-bar">
                       <div class="pwd-strength-fill" :class="'pwd-strength-' + registerPwdStrength" :style="{ width: (registerPwdStrength / 4 * 100) + '%' }"></div>
                     </div>
-                    <span class="pwd-strength-text" v-if="registerPwdStrength === 0">弱</span>
-                    <span class="pwd-strength-text" v-else-if="registerPwdStrength <= 2">一般</span>
-                    <span class="pwd-strength-text" v-else-if="registerPwdStrength === 3">强</span>
-                    <span class="pwd-strength-text" v-else>非常强</span>
+                    <span class="pwd-strength-text" v-if="registerPwdStrength === 0">{{ t('login.pwdWeak') }}</span>
+                    <span class="pwd-strength-text" v-else-if="registerPwdStrength <= 2">{{ t('login.pwdFair') }}</span>
+                    <span class="pwd-strength-text" v-else-if="registerPwdStrength === 3">{{ t('login.pwdStrong') }}</span>
+                    <span class="pwd-strength-text" v-else>{{ t('login.pwdVeryStrong') }}</span>
                   </div>
                 </div>
                 <!-- 确认密码 -->
@@ -870,10 +872,10 @@ onMounted(() => {
                     <input 
                       v-model="registerForm.confirmPassword" 
                       :type="showRegisterConfirmPwd ? 'text' : 'password'" 
-                      placeholder="请确认密码" 
+                      :placeholder="t('login.confirmPasswordPlaceholder')" 
                       class="form-input"
                     />
-                    <button type="button" class="pwd-toggle-btn" @click="showRegisterConfirmPwd = !showRegisterConfirmPwd" :title="showRegisterConfirmPwd ? '隐藏密码' : '显示密码'">
+                    <button type="button" class="pwd-toggle-btn" @click="showRegisterConfirmPwd = !showRegisterConfirmPwd" :title="showRegisterConfirmPwd ? t('login.hidePassword') : t('login.showPassword')">
                       <component :is="showRegisterConfirmPwd ? icons.EyeOffIcon : icons.EyeIcon" class="pwd-toggle-icon" />
                     </button>
                   </div>
@@ -888,7 +890,7 @@ onMounted(() => {
                   <input 
                     v-model="registerForm.phone" 
                     type="text" 
-                    placeholder="请输入手机号" 
+                    :placeholder="t('login.phonePlaceholder')" 
                     class="form-input" 
                     :class="{ 'error': registerErrors.phone }"
                     maxlength="11"
@@ -904,7 +906,7 @@ onMounted(() => {
                   <input 
                     v-model="registerForm.smsCode" 
                     type="text" 
-                    placeholder="请输入验证码" 
+                    :placeholder="t('login.captchaPlaceholder')" 
                     class="form-input captcha-input" 
                     :class="{ 'error': registerErrors.smsCode }"
                     maxlength="6"
@@ -916,7 +918,7 @@ onMounted(() => {
                     :disabled="registerSmsCountdown > 0 || !registerForm.phone || !registerForm.imageCaptcha" 
                     @click="sendRegisterSmsCode"
                   >
-                    {{ registerSmsCountdown > 0 ? `${registerSmsCountdown}s` : '获取验证码' }}
+                    {{ registerSmsCountdown > 0 ? `${registerSmsCountdown}s` : t('login.getCode') }}
                   </button>
                 </div>
                 <span v-if="registerErrors.smsCode" class="error-message">{{ registerErrors.smsCode }}</span>
@@ -928,15 +930,15 @@ onMounted(() => {
                   <input 
                     v-model="registerForm.imageCaptcha" 
                     type="text" 
-                    placeholder="请输入图形验证码" 
+                    :placeholder="t('login.imageCaptchaPlaceholder')" 
                     class="form-input captcha-input" 
                     :class="{ 'error': registerErrors.imageCaptcha }"
                     maxlength="4"
                     @blur="onRegisterImageCaptchaBlur"
                   />
                   <div class="captcha-box" @click="refreshRegisterCaptcha">
-                    <img v-if="registerCaptchaImage" :src="registerCaptchaImage" alt="验证码" class="captcha-img" />
-                    <span v-else class="captcha-placeholder">点击获取</span>
+                    <img v-if="registerCaptchaImage" :src="registerCaptchaImage" :alt="t('login.captchaAlt')" class="captcha-img" />
+                    <span v-else class="captcha-placeholder">{{ t('login.clickToGet') }}</span>
                   </div>
                 </div>
                 <span v-if="registerErrors.imageCaptcha" class="error-message">{{ registerErrors.imageCaptcha }}</span>
@@ -948,12 +950,12 @@ onMounted(() => {
                   <input 
                     v-model="registerForm.password" 
                     :type="showRegisterPwd ? 'text' : 'password'" 
-                    placeholder="设置密码（8-20位，包含大小写字母和数字）" 
+                    :placeholder="t('login.setPasswordPlaceholder')" 
                     class="form-input" 
                     :class="{ 'error': registerErrors.password }"
                     @blur="onRegisterPasswordBlur"
                   />
-                  <button type="button" class="pwd-toggle-btn" @click="showRegisterPwd = !showRegisterPwd" :title="showRegisterPwd ? '隐藏密码' : '显示密码'">
+                  <button type="button" class="pwd-toggle-btn" @click="showRegisterPwd = !showRegisterPwd" :title="showRegisterPwd ? t('login.hidePassword') : t('login.showPassword')">
                     <component :is="showRegisterPwd ? icons.EyeOffIcon : icons.EyeIcon" class="pwd-toggle-icon" />
                   </button>
                 </div>
@@ -962,10 +964,10 @@ onMounted(() => {
                   <div class="pwd-strength-bar">
                     <div class="pwd-strength-fill" :class="'pwd-strength-' + registerPwdStrength" :style="{ width: (registerPwdStrength / 4 * 100) + '%' }"></div>
                   </div>
-                  <span class="pwd-strength-text" v-if="registerPwdStrength === 0">弱</span>
-                  <span class="pwd-strength-text" v-else-if="registerPwdStrength <= 2">一般</span>
-                  <span class="pwd-strength-text" v-else-if="registerPwdStrength === 3">强</span>
-                  <span class="pwd-strength-text" v-else>非常强</span>
+                    <span class="pwd-strength-text" v-if="registerPwdStrength === 0">{{ t('login.pwdWeak') }}</span>
+                    <span class="pwd-strength-text" v-else-if="registerPwdStrength <= 2">{{ t('login.pwdFair') }}</span>
+                    <span class="pwd-strength-text" v-else-if="registerPwdStrength === 3">{{ t('login.pwdStrong') }}</span>
+                    <span class="pwd-strength-text" v-else>{{ t('login.pwdVeryStrong') }}</span>
                 </div>
               </div>
               
@@ -975,12 +977,12 @@ onMounted(() => {
                   <input 
                     v-model="registerForm.confirmPassword" 
                     :type="showRegisterConfirmPwd ? 'text' : 'password'" 
-                    placeholder="请确认密码" 
+                    :placeholder="t('login.confirmPasswordPlaceholder')" 
                     class="form-input" 
                     :class="{ 'error': registerErrors.confirmPassword }"
                     @blur="onRegisterConfirmPasswordBlur"
                   />
-                  <button type="button" class="pwd-toggle-btn" @click="showRegisterConfirmPwd = !showRegisterConfirmPwd" :title="showRegisterConfirmPwd ? '隐藏密码' : '显示密码'">
+                  <button type="button" class="pwd-toggle-btn" @click="showRegisterConfirmPwd = !showRegisterConfirmPwd" :title="showRegisterConfirmPwd ? t('login.hidePassword') : t('login.showPassword')">
                     <component :is="showRegisterConfirmPwd ? icons.EyeOffIcon : icons.EyeIcon" class="pwd-toggle-icon" />
                   </button>
                 </div>
@@ -996,27 +998,27 @@ onMounted(() => {
                     class="terms-checkbox"
                   />
                   <span class="terms-text">
-                    我已阅读并同意
-                    <a href="#" class="terms-link" @click.prevent="openTermsModal">用户服务协议</a>
-                    和
-                    <a href="#" class="terms-link" @click.prevent="openPrivacyModal">隐私政策</a>
+                    {{ t('login.agreePrefix') }}
+                    <a href="#" class="terms-link" @click.prevent="openTermsModal">{{ t('login.termsOfService') }}</a>
+                    {{ t('login.and') }}
+                    <a href="#" class="terms-link" @click.prevent="openPrivacyModal">{{ t('login.privacyPolicy') }}</a>
                   </span>
                 </label>
                 <span v-if="registerErrors.agreeTerms" class="error-message terms-error">{{ registerErrors.agreeTerms }}</span>
               </div>
               
               <button type="submit" class="register-btn" :disabled="loading">
-                <span v-if="!loading">注 册</span>
+                <span v-if="!loading">{{ t('login.register') }}</span>
                 <span v-else class="loading-state">
                   <span class="loading-spinner"></span>
-                  注册中...
+                  {{ t('login.registering') }}
                 </span>
               </button>
               
               <!-- 已有账号引导 -->
               <div class="login-switch-hint">
-                <span>已有账号？</span>
-                <a href="javascript:void(0)" @click="switchView('login')">去登录</a>
+                <span>{{ t('login.haveAccount') }}</span>
+                <a href="javascript:void(0)" @click="switchView('login')">{{ t('login.goLogin') }}</a>
               </div>
             </form>
           </template>
@@ -1028,15 +1030,15 @@ onMounted(() => {
     <div v-if="showAgreeModal" class="modal-overlay" @click.self="handleAgreeModalCancel">
       <div class="modal-content agree-modal">
         <div class="modal-header">
-          <h3>提示</h3>
+          <h3>{{ t('login.tip') }}</h3>
         </div>
         <div class="modal-body">
-          <p>请先阅读并同意 <a href="#" @click.prevent="openTermsModal" class="link">用户服务协议</a> 和 <a href="#" @click.prevent="openPrivacyModal" class="link">隐私政策</a></p>
-          <p>请问您是否同意上述协议？</p>
+          <p>{{ t('login.agreeLead') }} <a href="#" @click.prevent="openTermsModal" class="link">{{ t('login.termsOfService') }}</a> {{ t('login.and') }} <a href="#" @click.prevent="openPrivacyModal" class="link">{{ t('login.privacyPolicy') }}</a></p>
+          <p>{{ t('login.agreeQuestion') }}</p>
         </div>
         <div class="modal-footer">
-          <button class="modal-btn cancel-btn" @click="handleAgreeModalCancel">否</button>
-          <button class="modal-btn confirm-btn" @click="handleAgreeModalConfirm">是</button>
+          <button class="modal-btn cancel-btn" @click="handleAgreeModalCancel">{{ t('common.no') }}</button>
+          <button class="modal-btn confirm-btn" @click="handleAgreeModalConfirm">{{ t('common.yes') }}</button>
         </div>
       </div>
     </div>
@@ -1045,64 +1047,64 @@ onMounted(() => {
     <div v-if="showTermsModal || showPrivacyModal" class="modal-overlay" @click.self="closeTermsModal">
       <div class="modal-content terms-modal">
         <div class="modal-header">
-          <h3>{{ activeModalTab === 'terms' ? '用户服务协议' : '隐私政策' }}</h3>
+          <h3>{{ activeModalTab === 'terms' ? t('login.termsOfService') : t('login.privacyPolicy') }}</h3>
           <button class="close-btn" @click="closeTermsModal">×</button>
         </div>
         <div class="modal-body terms-body">
           <div v-if="activeModalTab === 'terms'" class="terms-content">
-            <h4>一、服务条款</h4>
-            <p>欢迎您使用本服务。在使用本服务前，请您仔细阅读以下条款。</p>
+            <h4>{{ t('login.terms.s1Title') }}</h4>
+            <p>{{ t('login.terms.s1Body') }}</p>
             
-            <h4>二、用户账号</h4>
-            <p>1. 用户需注册账号后才能使用本服务。</p>
-            <p>2. 用户应妥善保管账号和密码，不得转借他人使用。</p>
-            <p>3. 如发现账号异常，应及时联系客服处理。</p>
+            <h4>{{ t('login.terms.s2Title') }}</h4>
+            <p>{{ t('login.terms.s2p1') }}</p>
+            <p>{{ t('login.terms.s2p2') }}</p>
+            <p>{{ t('login.terms.s2p3') }}</p>
             
-            <h4>三、用户义务</h4>
-            <p>1. 用户应遵守国家法律法规和本服务条款。</p>
-            <p>2. 用户不得利用本服务进行违法活动。</p>
-            <p>3. 用户应保证提供的信息真实有效。</p>
+            <h4>{{ t('login.terms.s3Title') }}</h4>
+            <p>{{ t('login.terms.s3p1') }}</p>
+            <p>{{ t('login.terms.s3p2') }}</p>
+            <p>{{ t('login.terms.s3p3') }}</p>
             
-            <h4>四、服务变更</h4>
-            <p>本公司有权根据业务发展需要变更服务内容，变更前将提前通知用户。</p>
+            <h4>{{ t('login.terms.s4Title') }}</h4>
+            <p>{{ t('login.terms.s4Body') }}</p>
             
-            <h4>五、免责声明</h4>
-            <p>本公司对因不可抗力导致的服务中断不承担责任。</p>
+            <h4>{{ t('login.terms.s5Title') }}</h4>
+            <p>{{ t('login.terms.s5Body') }}</p>
             
-            <h4>六、条款修改</h4>
-            <p>本公司有权修改本条款，修改后将在网站公告。</p>
+            <h4>{{ t('login.terms.s6Title') }}</h4>
+            <p>{{ t('login.terms.s6Body') }}</p>
           </div>
           
           <div v-else class="terms-content">
-            <h4>一、隐私保护</h4>
-            <p>我们重视您的隐私保护，承诺严格遵守相关法律法规。</p>
+            <h4>{{ t('login.privacy.s1Title') }}</h4>
+            <p>{{ t('login.privacy.s1Body') }}</p>
             
-            <h4>二、信息收集</h4>
-            <p>1. 注册时收集的信息：手机号、用户名、邮箱等。</p>
-            <p>2. 使用过程中收集的信息：IP地址、使用记录等。</p>
-            <p>3. 信息用途：提供服务、安全保障、改进产品。</p>
+            <h4>{{ t('login.privacy.s2Title') }}</h4>
+            <p>{{ t('login.privacy.s2p1') }}</p>
+            <p>{{ t('login.privacy.s2p2') }}</p>
+            <p>{{ t('login.privacy.s2p3') }}</p>
             
-            <h4>三、信息保护</h4>
-            <p>1. 采用加密技术保护数据传输。</p>
-            <p>2. 限制内部人员访问权限。</p>
-            <p>3. 定期进行安全审计。</p>
+            <h4>{{ t('login.privacy.s3Title') }}</h4>
+            <p>{{ t('login.privacy.s3p1') }}</p>
+            <p>{{ t('login.privacy.s3p2') }}</p>
+            <p>{{ t('login.privacy.s3p3') }}</p>
             
-            <h4>四、信息共享</h4>
-            <p>1. 不会向第三方出售用户信息。</p>
-            <p>2. 依法配合司法机关调查。</p>
-            <p>3. 经用户同意的情况下可共享信息。</p>
+            <h4>{{ t('login.privacy.s4Title') }}</h4>
+            <p>{{ t('login.privacy.s4p1') }}</p>
+            <p>{{ t('login.privacy.s4p2') }}</p>
+            <p>{{ t('login.privacy.s4p3') }}</p>
             
-            <h4>五、用户权利</h4>
-            <p>1. 用户可查询、修改个人信息。</p>
-            <p>2. 用户可申请注销账号。</p>
-            <p>3. 用户可选择退出某些数据收集。</p>
+            <h4>{{ t('login.privacy.s5Title') }}</h4>
+            <p>{{ t('login.privacy.s5p1') }}</p>
+            <p>{{ t('login.privacy.s5p2') }}</p>
+            <p>{{ t('login.privacy.s5p3') }}</p>
             
-            <h4>六、政策变更</h4>
-            <p>本政策可能会不定期更新，更新后将在网站公告。</p>
+            <h4>{{ t('login.privacy.s6Title') }}</h4>
+            <p>{{ t('login.privacy.s6Body') }}</p>
           </div>
         </div>
         <div class="modal-footer">
-          <button class="modal-btn confirm-btn" @click="closeTermsModal">我已阅读</button>
+          <button class="modal-btn confirm-btn" @click="closeTermsModal">{{ t('login.readOk') }}</button>
         </div>
       </div>
     </div>

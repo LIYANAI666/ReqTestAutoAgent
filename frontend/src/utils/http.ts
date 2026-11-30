@@ -1,5 +1,6 @@
 import axios, { type AxiosInstance, type AxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
+import { t } from '@/i18n'
 
 const http: AxiosInstance = axios.create({
   baseURL: '/api/v1',
@@ -31,7 +32,7 @@ http.interceptors.response.use(
     if (status === 401) {
       const url = error.response?.config?.url || ''
       if (!url.includes('/auth/login') && !url.includes('/auth/register')) {
-        ElMessage.error('登录已过期，请重新登录')
+        ElMessage.error(t('http.sessionExpired'))
         // 清除所有用户相关数据
         localStorage.removeItem('token')
         localStorage.removeItem('user')

@@ -25,12 +25,6 @@ from .change_service import (
     get_change_detection_service
 )
 
-from .redis_cache import (
-    RedisCacheService,
-    get_redis_cache_service,
-    cached
-)
-
 from .audit_service import (
     AuditService,
 )
@@ -49,9 +43,6 @@ __all__ = [
     "get_bug_service",
     "ChangeDetectionService",
     "get_change_detection_service",
-    "RedisCacheService",
-    "get_redis_cache_service",
-    "cached",
     "AuditService",
     "BackupService",
     "get_backup_service",

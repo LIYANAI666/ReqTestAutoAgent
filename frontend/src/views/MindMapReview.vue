@@ -1,15 +1,15 @@
 <template>
   <div class="review-page">
     <header class="page-header">
-      <h1>需求转测试用例</h1>
-      <p>输入需求 → AI 生成测试点脑图 → 人工审核确认 → 自动规划并生成用例</p>
+      <h1>{{ t('workflow.title') }}</h1>
+      <p>{{ t('workflow.desc') }}</p>
     </header>
 
     <!-- 第一步：需求输入 -->
     <el-card class="section" shadow="never">
       <template #header>
         <div class="section-title">
-          <span>1. 需求输入</span>
+          <span>{{ t('workflow.stepInput') }}</span>
           <el-tag v-if="taskId" size="small" type="info">{{ taskId }}</el-tag>
         </div>
       </template>
@@ -18,16 +18,16 @@
         v-model="requirementText"
         type="textarea"
         :rows="5"
-        placeholder="粘贴需求文档内容，例如：未登录用户点击结算需跳转登录；库存为 0 时不可下单……"
-        aria-label="需求文本"
+        :placeholder="t('workflow.requirementPlaceholder')"
+        :aria-label="t('workflow.requirementAria')"
       />
       <div class="actions">
         <el-button type="primary" :loading="starting" :disabled="!requirementText.trim()" @click="handleStart">
-          开始分析
+          {{ t('workflow.start') }}
         </el-button>
-        <el-button v-if="taskId && stage === 'mindmap_review'" @click="handleCancel">取消任务</el-button>
+        <el-button v-if="taskId && stage === 'mindmap_review'" @click="handleCancel">{{ t('workflow.cancelTask') }}</el-button>
         <span v-if="status" class="status-text">
-          当前状态：<el-tag size="small" :type="statusTagType">{{ statusLabel }}</el-tag>
+          {{ t('workflow.currentStatus') }}<el-tag size="small" :type="statusTagType">{{ statusLabel }}</el-tag>
         </span>
       </div>
     </el-card>
@@ -36,8 +36,8 @@
     <el-card v-if="interrupt" class="section" shadow="never">
       <template #header>
         <div class="section-title">
-          <span>2. 测试点脑图审核</span>
-          <span class="hint">可直接双击节点修改文字，改动会同步到下方树结构</span>
+          <span>{{ t('workflow.stepReview') }}</span>
+          <span class="hint">{{ t('workflow.reviewHint') }}</span>
         </div>
       </template>
 
@@ -46,10 +46,10 @@
       </div>
 
       <div class="review-footer">
-        <el-tag type="info">节点数：{{ nodeCount }}</el-tag>
-        <el-tag v-if="edited" type="warning">有未提交的修改</el-tag>
+        <el-tag type="info">{{ t('workflow.nodeCount', { count: nodeCount }) }}</el-tag>
+        <el-tag v-if="edited" type="warning">{{ t('workflow.uncommitted') }}</el-tag>
         <el-button type="primary" :loading="confirming" @click="handleConfirm">
-          {{ edited ? '保存修改并生成用例' : '确认脑图并生成用例' }}
+          {{ edited ? t('workflow.saveAndGenerate') : t('workflow.confirmAndGenerate') }}
         </el-button>
       </div>
     </el-card>
@@ -58,21 +58,21 @@
     <el-card v-if="planSummary || validation || errors.length" class="section" shadow="never">
       <template #header>
         <div class="section-title">
-          <span>3. 执行结果</span>
+          <span>{{ t('workflow.stepResult') }}</span>
         </div>
       </template>
 
       <el-descriptions :column="3" border>
-        <el-descriptions-item label="测试点数量">{{ planSummary?.total_test_points ?? '-' }}</el-descriptions-item>
-        <el-descriptions-item label="计划用例数">{{ planSummary?.total_estimated_cases ?? '-' }}</el-descriptions-item>
-        <el-descriptions-item label="实际生成数">{{ validation?.total ?? '-' }}</el-descriptions-item>
-        <el-descriptions-item label="测试点覆盖率">
+        <el-descriptions-item :label="t('workflow.totalTestPoints')">{{ planSummary?.total_test_points ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item :label="t('workflow.estimatedCases')">{{ planSummary?.total_estimated_cases ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item :label="t('workflow.generatedCases')">{{ validation?.total ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item :label="t('workflow.coverage')">
           {{ validation ? Math.round(validation.coverage_ratio * 100) + '%' : '-' }}
         </el-descriptions-item>
-        <el-descriptions-item label="重复率">
+        <el-descriptions-item :label="t('workflow.duplicateRate')">
           {{ validation ? Math.round(validation.duplicate_ratio * 100) + '%' : '-' }}
         </el-descriptions-item>
-        <el-descriptions-item label="无效用例">{{ validation?.invalid ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item :label="t('workflow.invalidCases')">{{ validation?.invalid ?? '-' }}</el-descriptions-item>
       </el-descriptions>
 
       <el-alert
@@ -80,14 +80,14 @@
         class="error-box"
         type="error"
         :closable="false"
-        :title="String(errors[0]?.reason || '执行失败')"
+        :title="String(errors[0]?.reason || t('workflow.executionFailed'))"
       />
 
       <div v-if="validation && validation.missing_test_points?.length" class="warn-box">
         <el-alert
           type="warning"
           :closable="false"
-          :title="`仍有 ${validation.missing_test_points.length} 个测试点未被覆盖`"
+          :title="t('workflow.missingPoints', { count: validation.missing_test_points.length })"
         />
       </div>
 
@@ -97,7 +97,7 @@
           type="success"
           @click="goCases"
         >
-          查看生成的用例
+          {{ t('workflow.viewCases') }}
         </el-button>
       </div>
     </el-card>
@@ -115,6 +115,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { useI18n } from '@/i18n'
 import MindMapEditor from '@/components/mind-map/MindMapEditor.vue'
 import type { BusinessNode } from '@/components/mind-map/types'
 import {
@@ -128,12 +129,12 @@ import {
 } from '@/api/workflowGraph'
 
 const router = useRouter()
+const { t } = useI18n()
 
 const requirementText = ref('')
 const starting = ref(false)
 const confirming = ref(false)
 const taskId = ref('')
-const analysisId = ref('')
 const stage = ref('')
 const status = ref('')
 const interrupt = ref<ReviewInterrupt | null>(null)
@@ -150,7 +151,7 @@ function toBusinessNode(node: WorkflowNode, level = 0): BusinessNode {
   const type = (node.node_type as BusinessNode['node_type']) || TYPE_BY_LEVEL[Math.min(level, 3)]
   return {
     node_id: node.node_id,
-    text: node.text || '未命名节点',
+    text: node.text || t('workflow.unnamedNode'),
     node_type: type,
     children: (node.children || []).map((child) => toBusinessNode(child, level + 1))
   }
@@ -165,18 +166,21 @@ const nodeCount = computed(() => countNodes(mapTree.value))
 const edited = computed(() => Boolean(mapTree.value) && JSON.stringify(mapTree.value) !== originalJson.value)
 
 const STATUS_LABELS: Record<string, string> = {
-  running: '执行中',
-  awaiting_mindmap_review: '等待审核',
-  planning_done: '规划完成',
-  awaiting_plan: '等待规划',
-  completed: '已完成',
-  failed: '失败',
-  needs_user_input: '需要人工处理',
-  cancelled: '已取消',
-  not_found: '任务不存在'
+  running: 'workflow.status.running',
+  awaiting_mindmap_review: 'workflow.status.awaitingMindmapReview',
+  planning_done: 'workflow.status.planningDone',
+  awaiting_plan: 'workflow.status.awaitingPlan',
+  completed: 'workflow.status.completed',
+  failed: 'workflow.status.failed',
+  needs_user_input: 'workflow.status.needsUserInput',
+  cancelled: 'workflow.status.cancelled',
+  not_found: 'workflow.status.notFound'
 }
 
-const statusLabel = computed(() => STATUS_LABELS[status.value] || status.value || '-')
+const statusLabel = computed(() => {
+  const key = STATUS_LABELS[status.value]
+  return key ? t(key) : status.value || '-'
+})
 const statusTagType = computed(() => {
   if (status.value === 'completed') return 'success'
   if (status.value === 'failed' || status.value === 'needs_user_input') return 'danger'
@@ -186,7 +190,6 @@ const statusTagType = computed(() => {
 
 function applyStatus(data: GraphStatus) {
   taskId.value = data.task_id
-  analysisId.value = data.analysis_id || analysisId.value
   stage.value = data.stage
   status.value = data.status
   errors.value = data.errors || []
@@ -215,10 +218,10 @@ async function handleStart() {
     const data = await startGraphWorkflow({ requirement_text: requirementText.value })
     applyStatus(data)
     if (data.status === 'failed') {
-      ElMessage.error(String(data.errors?.[0]?.reason || '分析失败'))
+      ElMessage.error(String(data.errors?.[0]?.reason || t('workflow.msg.analysisFailed')))
     }
   } catch (error: any) {
-    ElMessage.error(error?.response?.data?.detail || '启动失败')
+    ElMessage.error(error?.response?.data?.detail || t('workflow.msg.startFailed'))
   } finally {
     starting.value = false
   }
@@ -239,18 +242,18 @@ async function handleConfirm() {
         total_nodes: nodeCount.value,
         root_node: mapTree.value
       },
-      comment: edited.value ? '用户在线修改后确认' : '确认测试点'
+      comment: edited.value ? t('workflow.comment.edited') : t('workflow.comment.confirmed')
     }
     const data = await confirmGraphWorkflow(taskId.value, payload)
     applyStatus(data)
     interrupt.value = null
     if (data.status === 'failed') {
-      ElMessage.error(String(data.errors?.[0]?.reason || '生成失败'))
+      ElMessage.error(String(data.errors?.[0]?.reason || t('workflow.msg.generateFailed')))
     } else {
       startPolling()
     }
   } catch (error: any) {
-    ElMessage.error(error?.response?.data?.detail || '确认失败')
+    ElMessage.error(error?.response?.data?.detail || t('workflow.msg.confirmFailed'))
   } finally {
     confirming.value = false
   }
@@ -260,9 +263,9 @@ async function handleCancel() {
   if (!taskId.value) return
   try {
     applyStatus(await cancelGraphWorkflow(taskId.value))
-    ElMessage.info('任务已取消')
+    ElMessage.info(t('workflow.msg.cancelled'))
   } catch (error: any) {
-    ElMessage.error(error?.response?.data?.detail || '取消失败')
+    ElMessage.error(error?.response?.data?.detail || t('workflow.msg.cancelFailed'))
   }
 }
 
@@ -276,14 +279,14 @@ function startPolling() {
       applyStatus(data)
       if (['completed', 'failed', 'cancelled', 'needs_user_input'].includes(data.status)) {
         stopPolling()
-        if (data.status === 'completed') ElMessage.success('用例生成完成')
+        if (data.status === 'completed') ElMessage.success(t('workflow.msg.completed'))
       }
     } catch {
       // 单次轮询失败不终止，等待下一轮
     }
     if (Date.now() - startedAt > 180000) {
       stopPolling()
-      ElMessage.warning('生成耗时较长，请稍后刷新状态')
+      ElMessage.warning(t('workflow.msg.timeout'))
     }
   }, 2000)
 }
@@ -296,7 +299,7 @@ function stopPolling() {
 }
 
 function goCases() {
-  router.push({ path: '/workflow-cases', query: { analysis_id: analysisId.value } })
+  router.push('/testcases')
 }
 
 onBeforeUnmount(stopPolling)

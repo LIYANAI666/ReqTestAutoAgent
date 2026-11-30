@@ -29,7 +29,7 @@ class FakeWorkflowService:
     ingest_calls = 0
     build_calls = 0
 
-    def ingest_text(self, text, user_id, source_name="需求文本"):
+    def ingest_text(self, text, user_id, source_name="需求文本", **kwargs):
         FakeWorkflowService.ingest_calls += 1
         return {
             "analysis_id": "AN-TEST-1",
@@ -63,7 +63,7 @@ def graph_service(tmp_path, monkeypatch):
 
     monkeypatch.setattr(graph_nodes, "WorkflowService", FakeWorkflowService)
     monkeypatch.setattr(graph_nodes, "persist_confirmed_version", lambda state: "MV-TEST-1")
-    monkeypatch.setattr(graph_nodes, "_save_cases", lambda cases, analysis_id, user_id: len(cases))
+    monkeypatch.setattr(graph_nodes, "_save_cases", lambda cases, analysis_id, user_id, **kwargs: len(cases))
     monkeypatch.setattr(
         graph_nodes,
         "generate_cases_via_llm",

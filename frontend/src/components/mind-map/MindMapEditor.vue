@@ -24,6 +24,7 @@ import Drag from 'simple-mind-map/src/plugins/Drag.js'
 import 'simple-mind-map/dist/simpleMindMap.esm.css'
 import { businessToRender, renderToBusiness } from './mindMapAdapter'
 import type { BusinessNode, RenderNode } from './types'
+import { useI18n } from '@/i18n'
 
 // 节点拖拽（含跨父节点移动）由 Drag 插件提供，需在创建实例前注册一次
 MindMap.usePlugin(Drag)
@@ -46,8 +47,10 @@ let resizeObserver: ResizeObserver | null = null
 // 不能把它当成用户编辑，否则会自动保存出内容相同的新版本。
 let lastEmittedJson = props.initialData ? JSON.stringify(props.initialData) : ''
 
+const { t } = useI18n()
+
 const DEFAULT_ROOT: RenderNode = {
-  data: { text: '根节点', node_id: 'root', node_type: 'root' },
+  data: { text: t('mindmapEditor.rootNode'), node_id: 'root', node_type: 'root' },
   children: []
 }
 

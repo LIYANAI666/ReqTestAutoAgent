@@ -40,7 +40,7 @@ class DeepAnalyzerAgent(BaseAgent):
             max_retries=3,
             timeout=300
         )
-        self._llm_client = get_llm_client()
+        self._llm_client = get_llm_client(task="analysis")
         self._prompt_manager = get_prompt_manager()
 
     def validate_input(self, input_data: Any) -> bool:

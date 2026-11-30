@@ -3,8 +3,8 @@
 AI 调用优先使用用户在「AI 模型管理」中设为默认且已启用的配置；
 未配置时返回 None，调用方回退到 .env / settings 的全局配置。
 """
-from dataclasses import dataclass
-from typing import Optional
+from dataclasses import dataclass, field
+from typing import Dict, Optional
 
 
 @dataclass(frozen=True)
@@ -16,6 +16,7 @@ class UserLLMSettings:
     model: str
     api_key: str
     signature: str
+    task_models: Dict[str, str] = field(default_factory=dict)
 
 
 def resolve_user_llm_settings(user_id: Optional[str]) -> Optional[UserLLMSettings]:
@@ -24,7 +25,7 @@ def resolve_user_llm_settings(user_id: Optional[str]) -> Optional[UserLLMSetting
         return None
 
     from data import session_scope
-    from data.entities.llm_provider_entity import LLMProviderConfigEntity
+    from data.entities.llm_provider_entity import LLMProviderConfigEntity, LLMTaskModelEntity
     from services.llm_provider_service import get_llm_provider_service
 
     with session_scope() as session:
@@ -43,11 +44,20 @@ def resolve_user_llm_settings(user_id: Optional[str]) -> Optional[UserLLMSetting
         if not api_key:
             return None
 
+        task_row = (
+            session.query(LLMTaskModelEntity)
+            .filter(LLMTaskModelEntity.user_id == user_id)
+            .first()
+        )
+        task_models = dict(task_row.task_models or {}) if task_row else {}
+        task_signature = "|".join(f"{key}={value}" for key, value in sorted(task_models.items()))
+
         updated = row.updated_at.isoformat() if row.updated_at else ""
         return UserLLMSettings(
             config_id=row.id,
             base_url=row.base_url.strip(),
             model=row.model_name.strip(),
             api_key=api_key,
-            signature=f"{row.id}:{updated}",
+            signature=f"{row.id}:{updated}:{task_signature}",
+            task_models=task_models,
         )

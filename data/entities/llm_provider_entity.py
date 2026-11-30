@@ -4,7 +4,7 @@ API Key 仅以 Fernet 密文形式落库，对外只暴露掩码与是否存在�
 """
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, DateTime, Integer, String, Text
+from sqlalchemy import Boolean, Column, DateTime, Integer, JSON, String, Text
 
 from data.database import Base
 
@@ -52,6 +52,27 @@ class LLMProviderConfigEntity(Base):
             "last_test_message": self.last_test_message,
             "last_test_latency_ms": self.last_test_latency_ms,
             "last_tested_at": self.last_tested_at.isoformat() if self.last_tested_at else None,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+class LLMTaskModelEntity(Base):
+    """用户级任务模型映射（analysis / generation / vision -> 模型名）"""
+
+    __tablename__ = "user_llm_task_models"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(String(50), nullable=False, unique=True, index=True)
+    task_models = Column(JSON, nullable=False, default=dict)
+
+    created_at = Column(DateTime, default=datetime.now)
+    updated_at = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+    def to_dict(self) -> dict:
+        return {
+            "user_id": self.user_id,
+            "task_models": self.task_models or {},
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }

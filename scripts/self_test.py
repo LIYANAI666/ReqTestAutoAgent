@@ -1,5 +1,5 @@
 """Self-test script for ReqTestAutoAgent"""
-import requests, json, sys
+import requests, json, sys, os
 
 BASE = "http://localhost:8000/api/v1"
 results = []
@@ -37,15 +37,21 @@ print("=" * 60)
 
 # ==== Test 1: Login with all test accounts ====
 print("\n--- Test 1: 测试账号登录验证 ---")
-test_accounts = [
-    ("admin", "admin123"),
-    ("test", "test123"),
-    ("tester1", "Test@123"),
-    ("tester2", "Test@123"),
-    ("devlead", "Dev@123"),
-    ("pmuser", "Pm@123"),
-    ("ops", "Ops@123"),
-]
+# 账号口令统一从环境变量读取，禁止硬编码
+ADMIN_USER = os.environ.get("DEPLOY_ADMIN_USER", "admin")
+ADMIN_PASSWORD = os.environ.get("DEPLOY_ADMIN_PASSWORD", "")
+if not ADMIN_PASSWORD:
+    print("请先设置环境变量 DEPLOY_ADMIN_USER / DEPLOY_ADMIN_PASSWORD")
+    raise SystemExit("请先设置环境变量 DEPLOY_ADMIN_USER / DEPLOY_ADMIN_PASSWORD")
+
+test_accounts = [(ADMIN_USER, ADMIN_PASSWORD)]
+for _username in ["test", "tester1", "tester2", "devlead", "pmuser", "ops"]:
+    _env_key = f"INIT_PASSWORD_{_username.upper()}"
+    _password = os.environ.get(_env_key, "")
+    if _password:
+        test_accounts.append((_username, _password))
+    else:
+        print(f"  [SKIP] 未设置环境变量 {_env_key}，跳过账号 {_username}")
 tokens = {}
 for username, password in test_accounts:
     r = login(username, password)

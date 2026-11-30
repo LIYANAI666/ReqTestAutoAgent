@@ -21,6 +21,7 @@ import { projectApi } from '@/api/project'
 import { workflowApi, type AnalysisRecord } from '@/api/workflow'
 import type { TestCase } from '@/types'
 import { formatDateTime } from '@/utils/format'
+import { downloadCsv } from '@/utils/csv'
 import { t } from '@/i18n'
 
 type LibraryCase = TestCase & { tags?: string[] | null }
@@ -73,11 +74,22 @@ function withTag(tags: string[] | null | undefined, prefix: string, value: strin
 }
 
 function caseResult(item: LibraryCase): string {
-  return tagValue(item, RESULT_PREFIX) || 'not_run'
+  const raw = (item.test_result ?? '').trim()
+  const map: Record<string, string> = {
+    '未执行': 'not_run',
+    '通过': 'passed',
+    '失败': 'failed',
+    '阻塞': 'blocked',
+    not_run: 'not_run',
+    passed: 'passed',
+    failed: 'failed',
+    blocked: 'blocked'
+  }
+  return map[raw] || tagValue(item, RESULT_PREFIX) || 'not_run'
 }
 
 function caseSubFunction(item: LibraryCase): string {
-  return tagValue(item, SUB_PREFIX)
+  return item.sub_function || tagValue(item, SUB_PREFIX)
 }
 
 function toLines(value: unknown): string[] {
@@ -367,11 +379,19 @@ async function removeSelected() {
 
 async function updateResult(row: LibraryCase, value: string) {
   try {
+    const labels: Record<string, string> = {
+      not_run: '未执行',
+      passed: '通过',
+      failed: '失败',
+      blocked: '阻塞'
+    }
     await testcaseApi.updateLibrary(row.id, {
       tags: withTag(row.tags, RESULT_PREFIX, value),
+      test_result: labels[value] || value,
       version: row.version || 1
     })
     row.tags = withTag(row.tags, RESULT_PREFIX, value)
+    row.test_result = labels[value] || value
     ElMessage.success(t('cases.resultUpdated'))
   } catch (error) {
     ElMessage.error(resolveError(error, t('common.error')))
@@ -379,19 +399,6 @@ async function updateResult(row: LibraryCase, value: string) {
 }
 
 /* ===== 导出 / 导入 ===== */
-function downloadCsv(filename: string, rows: string[][]) {
-  const content = rows
-    .map((row) => row.map((cell) => `"${(cell ?? '').replace(/"/g, '""')}"`).join(','))
-    .join('\r\n')
-  const blob = new Blob([`\uFEFF${content}`], { type: 'text/csv;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  link.click()
-  URL.revokeObjectURL(url)
-}
-
 const CSV_HEADERS = [
   '用例ID',
   '用例标题',
@@ -610,6 +617,8 @@ async function generateCases() {
     const response = await workflowApi.generateTestcases(aiAnalysisId.value)
     aiGenerated.value = (response.data?.test_cases ?? []) as Array<Record<string, unknown>>
     ElMessage.success(t('cases.aiDone', { count: aiGenerated.value.length }))
+    // 生成结果已由后端直接写入用例库，这里同步刷新列表
+    await loadCases()
   } catch (error) {
     aiError.value = resolveError(error, t('common.error'))
   } finally {
@@ -617,36 +626,9 @@ async function generateCases() {
   }
 }
 
-async function importGenerated() {
-  if (aiGenerated.value.length === 0) return
-  importing.value = true
-  try {
-    const payload = aiGenerated.value.map((item) => ({
-      title: String(item.title ?? item.case_title ?? '未命名用例'),
-      module: String(item.main_function ?? '未分类'),
-      priority: PRIORITY_OPTIONS.includes(String(item.priority)) ? String(item.priority) : 'P2',
-      preconditions: String(item.precondition ?? item.preconditions ?? ''),
-      test_steps: toLines(item.steps).join('\n'),
-      expected_result: String(item.expected_result ?? ''),
-      test_type: DEFAULT_TEST_TYPE,
-      test_method: DEFAULT_TEST_METHOD,
-      status: DEFAULT_STATUS,
-      project_id: projectId.value || undefined,
-      tags: withTag(
-        withTag(null, SUB_PREFIX, String(item.sub_function ?? '')),
-        RESULT_PREFIX,
-        'not_run'
-      )
-    }))
-    const result = await testcaseApi.batchCreateLibrary(payload)
-    ElMessage.success(t('cases.aiImported', { count: result.created_count ?? payload.length }))
-    aiVisible.value = false
-    await loadCases()
-  } catch (error) {
-    aiError.value = resolveError(error, t('common.error'))
-  } finally {
-    importing.value = false
-  }
+async function closeAiDialog() {
+  aiVisible.value = false
+  await loadCases()
 }
 
 onMounted(async () => {
@@ -764,7 +746,9 @@ onMounted(async () => {
           @selection-change="onSelectionChange"
         >
           <el-table-column type="selection" width="44" />
-          <el-table-column prop="test_id" :label="t('cases.colId')" width="118" />
+          <el-table-column :label="t('cases.colId')" width="118">
+            <template #default="{ row }">{{ row.case_no || row.test_id }}</template>
+          </el-table-column>
           <el-table-column prop="module" :label="t('cases.mainFunction')" width="130" show-overflow-tooltip>
             <template #default="{ row }">{{ row.module || '-' }}</template>
           </el-table-column>
@@ -827,7 +811,7 @@ onMounted(async () => {
     <el-drawer v-model="detailVisible" :title="t('cases.detail')" size="520px">
       <template v-if="detailCase">
         <div class="detail-head">
-          <span class="detail-head__id">{{ detailCase.test_id }}</span>
+          <span class="detail-head__id">{{ detailCase.case_no || detailCase.test_id }}</span>
           <StatusTag :value="detailCase.priority" kind="priority" />
           <span class="result-pill" :class="`is-${caseResult(detailCase)}`">
             {{ t(`cases.result.${caseResult(detailCase)}`) }}
@@ -1021,8 +1005,8 @@ onMounted(async () => {
         >
           {{ aiGenerating ? t('cases.aiGenerating') : t('cases.aiStart') }}
         </el-button>
-        <el-button v-else type="primary" :loading="importing" @click="importGenerated">
-          {{ t('cases.aiImport') }}
+        <el-button v-else type="primary" @click="closeAiDialog">
+          {{ t('cases.cancel') }}
         </el-button>
       </template>
     </el-dialog>

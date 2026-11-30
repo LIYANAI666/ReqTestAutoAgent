@@ -37,27 +37,34 @@ from utils.cache_decorator import CacheKeyBuilder
 DEFAULT_BASE_URL = "http://localhost:8000"
 API_PREFIX = "/api/v1"
 
-# 测试账号（从数据库验证过的有效凭证）
+# 登录账号口令统一从环境变量读取，禁止硬编码
+ADMIN_USER = os.environ.get("DEPLOY_ADMIN_USER", "admin")
+ADMIN_PASSWORD = os.environ.get("DEPLOY_ADMIN_PASSWORD", "")
+if not ADMIN_PASSWORD:
+    raise SystemExit("请先设置环境变量 DEPLOY_ADMIN_USER / DEPLOY_ADMIN_PASSWORD")
+
+# 测试账号（管理员账号为必填，其余账号口令从 INIT_PASSWORD_<大写用户名> 读取）
 TEST_ACCOUNTS = [
     {
-        "username": "admin",
-        "password": "admin123",
+        "username": ADMIN_USER,
+        "password": ADMIN_PASSWORD,
         "role": "admin",
         "description": "管理员账号"
     },
-    {
-        "username": "test",
-        "password": "test123",
-        "role": "user",
-        "description": "普通测试用户"
-    },
-    {
-        "username": "testuser_alpha",
-        "password": "Test@123456",
-        "role": "user",
-        "description": "Alpha测试员"
-    },
 ]
+
+for _username, _description in [("test", "普通测试用户"), ("testuser_alpha", "Alpha测试员")]:
+    _env_key = f"INIT_PASSWORD_{_username.upper()}"
+    _password = os.environ.get(_env_key, "")
+    if _password:
+        TEST_ACCOUNTS.append({
+            "username": _username,
+            "password": _password,
+            "role": "user",
+            "description": _description
+        })
+    else:
+        print(f"[SKIP] 未设置环境变量 {_env_key}，跳过账号 {_username}")
 
 # 错误密码测试
 INVALID_CREDENTIALS = [

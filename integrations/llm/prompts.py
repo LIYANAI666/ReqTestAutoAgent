@@ -1,25 +1,43 @@
 """
 Prompt模板管理
-定义项目中使用的所有Prompt模板
+内置默认模板 + config/prompts.yaml 覆盖（带版本信息）
 """
-from typing import Dict, List, Optional
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import yaml
 from langchain_core.prompts import PromptTemplate
 
+from config.settings import settings
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 class PromptManager:
     """
     Prompt模板管理器
-    
-    统一管理和加载项目中的所有Prompt模板
+
+    统一管理和加载项目中的所有Prompt模板。
+    加载顺序：内置默认模板 → YAML 文件覆盖（同名模板以文件为准）。
+    文件缺失或格式错误时自动回退内置模板，保证生成链路可用。
     """
-    
-    def __init__(self):
+
+    def __init__(self, prompts_file: Optional[str] = None, enabled: Optional[bool] = None):
         self._templates: Dict[str, PromptTemplate] = {}
+        self._versions: Dict[str, int] = {}
+        self._sources: Dict[str, str] = {}
+        self._enabled = settings.PROMPTS_ENABLED if enabled is None else enabled
+
+        file_path = Path(prompts_file or settings.PROMPTS_FILE)
+        if not file_path.is_absolute():
+            file_path = PROJECT_ROOT / file_path
+        self._prompts_file = file_path
+
         self._load_default_templates()
+        self._load_from_file()
     
     def _load_default_templates(self) -> None:
         """加载默认的Prompt模板"""
@@ -325,16 +343,93 @@ BUG描述：{bug_description}
         
         logger.info(f"Prompt模板加载完成，共 {len(self._templates)} 个模板")
     
-    def register(self, name: str, template: PromptTemplate) -> None:
+    def register(
+        self,
+        name: str,
+        template: PromptTemplate,
+        version: int = 1,
+        source: str = "builtin",
+    ) -> None:
         """
         注册Prompt模板
         
         Args:
             name: 模板名称
             template: PromptTemplate实例
+            version: 模板版本号
+            source: 来源（builtin / yaml）
         """
         self._templates[name] = template
-        logger.debug(f"注册Prompt模板: {name}")
+        self._versions[name] = version
+        self._sources[name] = source
+        logger.debug(f"注册Prompt模板: {name}（v{version}, {source}）")
+
+    @staticmethod
+    def _parse_spec(spec: Any) -> tuple[str, int]:
+        """解析 YAML 中的单个模板配置"""
+        if isinstance(spec, str):
+            text, version = spec, 1
+        elif isinstance(spec, dict):
+            text = spec.get("template")
+            version = int(spec.get("version", 1))
+        else:
+            raise ValueError("配置项必须是字符串或包含 template 的映射")
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("template 不能为空")
+        if version < 1:
+            raise ValueError("version 必须为正整数")
+        return text, version
+
+    def _load_from_file(self) -> None:
+        """使用 YAML 文件覆盖内置模板；异常时静默回退"""
+        if not self._enabled:
+            logger.info("Prompt 覆盖已关闭（PROMPTS_ENABLED=false），使用内置模板")
+            return
+        if not self._prompts_file.exists():
+            logger.warning(f"未找到 Prompt 配置文件 {self._prompts_file}，使用内置模板")
+            return
+        try:
+            raw = yaml.safe_load(self._prompts_file.read_text(encoding="utf-8")) or {}
+        except Exception as exc:
+            logger.error(f"Prompt 配置文件解析失败，使用内置模板: {exc}")
+            return
+        if not isinstance(raw, dict):
+            logger.error("Prompt 配置文件根节点必须是映射，使用内置模板")
+            return
+
+        loaded = 0
+        for name, spec in raw.items():
+            try:
+                template_text, version = self._parse_spec(spec)
+                self.register(
+                    str(name),
+                    PromptTemplate.from_template(template_text),
+                    version=version,
+                    source="yaml",
+                )
+                loaded += 1
+            except Exception as exc:
+                logger.warning(f"跳过无效 Prompt 配置 {name}: {exc}")
+        logger.info(
+            f"Prompt 文件加载完成：{loaded}/{len(raw)} 个模板来自 {self._prompts_file}"
+        )
+
+    def reload(self) -> int:
+        """重新加载内置模板与外部文件，返回模板总数"""
+        self._templates.clear()
+        self._versions.clear()
+        self._sources.clear()
+        self._load_default_templates()
+        self._load_from_file()
+        return len(self._templates)
+
+    def get_version(self, name: str) -> int:
+        """获取模板版本号，不存在返回 0"""
+        return self._versions.get(name, 0)
+
+    def get_source(self, name: str) -> str:
+        """获取模板来源（builtin / yaml）"""
+        return self._sources.get(name, "unknown")
     
     def get(self, name: str) -> Optional[PromptTemplate]:
         """

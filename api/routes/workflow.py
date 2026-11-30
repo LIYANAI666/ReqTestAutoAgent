@@ -5,10 +5,11 @@
 支持思维导图与测试用例的增删改查。
 """
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, UploadFile, File, Form, Header, HTTPException, Depends
+from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends
 from pydantic import BaseModel, Field
 
 from services.workflow_service import get_workflow_service
+from api.dependencies import get_current_user_id
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -16,13 +17,9 @@ logger = get_logger(__name__)
 router = APIRouter(prefix="/api/v1/workflow", tags=["线性测试用例生成"])
 
 
-def get_user_id(authorization: Optional[str] = Header(None)) -> str:
-    """从 Bearer token 中提取 user_id（token 格式为 user_id.random）"""
-    if authorization and authorization.startswith("Bearer "):
-        token = authorization[7:].strip()
-        if token:
-            return token.split(".")[0] or "anonymous"
-    return "anonymous"
+def get_user_id(user_id: str = Depends(get_current_user_id)) -> str:
+    """当前登录用户 ID（统一走签名 token 校验，禁止匿名兜底）"""
+    return user_id
 
 
 # ==================== 请求模型 ====================
@@ -66,6 +63,8 @@ class TestCaseUpdateInput(BaseModel):
 async def upload(
     file: Optional[UploadFile] = File(default=None),
     text: Optional[str] = Form(default=None),
+    project_id: Optional[str] = Form(default=None),
+    requirement_id: Optional[str] = Form(default=None),
     user_id: str = Depends(get_user_id)
 ):
     """上传 UI 原型图或需求文档，梳理测试点"""
@@ -73,9 +72,20 @@ async def upload(
     try:
         if file is not None:
             content = await file.read()
-            result = service.ingest_file(file.filename or "未命名", content, user_id)
+            result = service.ingest_file(
+                file.filename or "未命名",
+                content,
+                user_id,
+                project_id=project_id,
+                requirement_id=requirement_id,
+            )
         elif text and text.strip():
-            result = service.ingest_text(text, user_id)
+            result = service.ingest_text(
+                text,
+                user_id,
+                project_id=project_id,
+                requirement_id=requirement_id,
+            )
         else:
             raise HTTPException(status_code=400, detail="请上传文件或输入需求文本")
 

@@ -41,6 +41,16 @@ def update_password_hashes():
         
         print(f"找到 {len(users)} 个用户")
         
+        # 恢复口令从环境变量读取，未配置则跳过对应用户，禁止硬编码默认口令
+        password_map = {}
+        admin_password = os.environ.get("INIT_ADMIN_PASSWORD", "")
+        if admin_password:
+            password_map["admin"] = admin_password
+        default_password = os.environ.get("INIT_DEFAULT_PASSWORD", "")
+        if default_password:
+            password_map["test"] = default_password
+            password_map["testuser"] = default_password
+        
         # 更新每个用户的密码哈希
         updated_count = 0
         for user in users:
@@ -49,15 +59,11 @@ def update_password_hashes():
                 print(f"用户 {user.username} 的密码已经是bcrypt格式，跳过")
                 continue
             
-            # 使用用户名作为密码（用于测试用户）
-            # 测试用户的密码通常是：admin123, test123, Test@1234等
-            password_map = {
-                'admin': 'admin123',
-                'test': 'test123',
-                'testuser': 'Test@1234'
-            }
-            
-            password = password_map.get(user.username, 'password123')
+            # 使用环境变量中配置的口令（用于测试用户）
+            password = password_map.get(user.username)
+            if not password:
+                print(f"跳过用户 {user.username}: 未配置对应的环境变量口令")
+                continue
             new_hash = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
             
             user.password_hash = new_hash

@@ -140,7 +140,8 @@ class TestCaseRepository(BaseRepository[TestCaseEntity]):
             )
         ).order_by(TestCaseEntity.created_at.desc()).all()
     
-    def get_stats_by_type(self, project_id: Optional[str] = None) -> Dict[str, int]:
+    def get_stats_by_type(self, project_id: Optional[str] = None,
+                          user_id: Optional[str] = None) -> Dict[str, int]:
         """按测试类型统计数量"""
         query = self._session.query(
             TestCaseEntity.test_type,
@@ -149,11 +150,14 @@ class TestCaseRepository(BaseRepository[TestCaseEntity]):
         
         if project_id:
             query = query.filter(TestCaseEntity.project_id == project_id)
+        if user_id:
+            query = query.filter(TestCaseEntity.user_id == user_id)
         
         results = query.group_by(TestCaseEntity.test_type).all()
         return {str(row[0]): row[1] for row in results}
     
-    def get_stats_by_priority(self, project_id: Optional[str] = None) -> Dict[str, int]:
+    def get_stats_by_priority(self, project_id: Optional[str] = None,
+                              user_id: Optional[str] = None) -> Dict[str, int]:
         """按优先级统计数量"""
         query = self._session.query(
             TestCaseEntity.priority,
@@ -162,6 +166,8 @@ class TestCaseRepository(BaseRepository[TestCaseEntity]):
         
         if project_id:
             query = query.filter(TestCaseEntity.project_id == project_id)
+        if user_id:
+            query = query.filter(TestCaseEntity.user_id == user_id)
         
         results = query.group_by(TestCaseEntity.priority).all()
         return {str(row[0]): row[1] for row in results}
@@ -281,6 +287,11 @@ class TestRunRepository(BaseRepository[TestRunEntity]):
     
     def get_all(self) -> List[TestRunEntity]:
         return self._session.query(TestRunEntity).order_by(TestRunEntity.created_at.desc()).all()
+
+    def find_by_user(self, user_id: str) -> List[TestRunEntity]:
+        return self._session.query(TestRunEntity).filter(
+            TestRunEntity.user_id == user_id
+        ).order_by(TestRunEntity.created_at.desc()).all()
     
     def find_by_suite(self, suite_id: str) -> List[TestRunEntity]:
         return self._session.query(TestRunEntity).filter(
@@ -326,6 +337,11 @@ class TestExecutionRepository(BaseRepository[TestExecutionEntity]):
     def find_by_run(self, run_id: str) -> List[TestExecutionEntity]:
         return self._session.query(TestExecutionEntity).filter(
             TestExecutionEntity.run_id == run_id
+        ).order_by(TestExecutionEntity.executed_at.desc()).all()
+
+    def find_by_user(self, user_id: str) -> List[TestExecutionEntity]:
+        return self._session.query(TestExecutionEntity).filter(
+            TestExecutionEntity.user_id == user_id
         ).order_by(TestExecutionEntity.executed_at.desc()).all()
     
     def get_run_summary(self, run_id: str) -> Dict[str, int]:

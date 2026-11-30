@@ -3,9 +3,15 @@ import paramiko
 import time
 import os
 
-HOST = "223.4.179.237"
-USER = "root"
-PASSWORD = "Ly750720"
+HOST = os.environ.get("ECS_HOST", "223.4.179.237")
+USER = os.environ.get("ECS_USER", "root")
+PASSWORD = os.environ.get("ECS_PASSWORD", "")
+ADMIN_USER = os.environ.get("DEPLOY_ADMIN_USER", "")
+ADMIN_PASSWORD = os.environ.get("DEPLOY_ADMIN_PASSWORD", "")
+if not PASSWORD:
+    raise SystemExit("请先设置环境变量 ECS_PASSWORD（ECS 登录口令）")
+if not ADMIN_USER or not ADMIN_PASSWORD:
+    raise SystemExit("请先设置环境变量 DEPLOY_ADMIN_USER / DEPLOY_ADMIN_PASSWORD")
 
 def run_cmd(ssh, cmd, desc=""):
     label = f" [{desc}]" if desc else ""
@@ -86,7 +92,7 @@ try:
     out, _ = run_cmd(ssh,
         """curl -s -X POST http://127.0.0.1:8000/api/v1/auth/login """
         """-H 'Content-Type: application/json' """
-        """-d '{"username":"admin","password":"admin123"}'""",
+        f"""-d '{{"username":"{ADMIN_USER}","password":"{ADMIN_PASSWORD}"}}'""",
         "登录获取token")
 
     # 提取 token

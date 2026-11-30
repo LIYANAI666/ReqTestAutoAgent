@@ -13,7 +13,16 @@ services:
       - DATABASE_URL=postgresql://postgres:postgres@db:5432/reqtestagent
       - REDIS_URL=redis://redis:6379/0
       - LOG_LEVEL=INFO
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - DEBUG=False
+      - CORS_ORIGINS=http://localhost:5173,http://localhost:8080,http://localhost:8000
+      - SECRET_KEY=${SECRET_KEY:-change-me-in-production}
+      - ACCESS_TOKEN_EXPIRE_MINUTES=30
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_MODEL=${LLM_MODEL:-gpt-4o-mini}
+      - LLM_BASE_URL=${LLM_BASE_URL:-}
+      - LLM_VISION_MODEL=${LLM_VISION_MODEL:-qwen-vl-plus}
+      - LLM_TEMPERATURE=${LLM_TEMPERATURE:-0.7}
+      - LLM_MAX_TOKENS=${LLM_MAX_TOKENS:-2000}
     depends_on:
       - db
       - redis
@@ -65,46 +74,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-
-  # Celery Worker (可选，用于异步任务)
-  worker:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: reqtestagent-worker
-    command: celery -A tasks worker --loglevel=info
-    environment:
-      - DATABASE_URL=postgresql://postgres:postgres@db:5432/reqtestagent
-      - REDIS_URL=redis://redis:6379/0
-      - LOG_LEVEL=INFO
-    depends_on:
-      - db
-      - redis
-    networks:
-      - reqtestagent-network
-    restart: unless-stopped
-
-  # Nginx反向代理 + 前端静态文件服务
-  nginx:
-    image: nginx:alpine
-    container_name: reqtestagent-nginx
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./ssl:/etc/nginx/ssl:ro
-      - ./frontend-dist:/usr/share/nginx/html:ro
-    depends_on:
-      - api
-    networks:
-      - reqtestagent-network
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:80/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
 
 volumes:
   postgres_data:

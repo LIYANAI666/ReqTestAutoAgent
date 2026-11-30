@@ -1,31 +1,6 @@
 """
 编排器模块
-负责协调各个Agent完成复杂的工作流程
+
+当前仅保留 LangGraph 人工审核工作流（orchestrator.graph）；
+旧的线性编排器（MainOrchestrator / WorkflowState）已下线。
 """
-
-from .workflow_state import (
-    WorkflowState,
-    WorkflowConfig,
-    WorkflowResult,
-    WorkflowStatus,
-    WorkflowStage,
-    StageStatus
-)
-
-from .main_orchestrator import (
-    MainOrchestrator,
-    get_orchestrator
-)
-
-__all__ = [
-    # 工作流状态
-    "WorkflowState",
-    "WorkflowConfig",
-    "WorkflowResult",
-    "WorkflowStatus",
-    "WorkflowStage",
-    "StageStatus",
-    # 编排器
-    "MainOrchestrator",
-    "get_orchestrator"
-]

@@ -29,6 +29,61 @@ TEST_POINT_SYSTEM_PROMPT = (
     "并按『主功能 → 子功能 → 测试点』的层级进行划分。只输出 JSON。"
 )
 
+FACTS_PROMPT = """你是资深需求分析师。请基于需求摘要与测试点，抽取结构化需求事实。
+
+需求摘要：
+{summary}
+
+已有测试点：
+{points}
+
+要求：
+1. 只依据给定内容，不得编造未出现的业务规则；
+2. 每个条目都标记 needs_confirmation=true（属 AI 推断，需人工确认）；
+3. 只输出 JSON 对象，不要 markdown，不要多余文字。
+
+JSON 结构：
+{{
+  "business_rules": [{{"text": "业务规则", "needs_confirmation": true}}],
+  "pages": [{{"text": "页面/组件", "needs_confirmation": true}}],
+  "interactions": [{{"text": "用户交互", "needs_confirmation": true}}],
+  "constraints": [{{"text": "约束/边界条件", "needs_confirmation": true}}]
+}}"""
+
+
+def _is_case_well_formed(case: Dict[str, Any]) -> bool:
+    """生成结果的基础质量校验：字段完整、无占位内容"""
+    title = str(case.get("title") or "").strip()
+    expected = str(case.get("expected_result") or "").strip()
+    steps = [str(step).strip() for step in case.get("steps") or [] if str(step).strip()]
+    if not title or len(title) < 4 or not expected or len(expected) < 4:
+        return False
+    if not steps or any(len(step) < 4 for step in steps):
+        return False
+    if any(re.search(r"TODO|待补充|同上|TBD", step, re.IGNORECASE) for step in steps):
+        return False
+    return True
+
+
+def _parse_json_object(raw: str) -> Dict[str, Any]:
+    """从 LLM 输出中提取 JSON 对象"""
+    if not raw:
+        return {}
+    text = raw.strip()
+    if text.startswith("```"):
+        text = text.strip("`")
+        if text.lower().startswith("json"):
+            text = text[4:]
+    start = text.find("{")
+    end = text.rfind("}")
+    if start == -1 or end == -1 or end <= start:
+        return {}
+    try:
+        data = json.loads(text[start:end + 1])
+    except json.JSONDecodeError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
 
 class WorkflowService:
     """线性测试用例生成工作流服务"""
@@ -242,21 +297,45 @@ class WorkflowService:
 
     # ==================== 上传与分析 ====================
 
-    def ingest_file(self, filename: str, content: bytes, user_id: str) -> Dict[str, Any]:
+    def ingest_file(
+        self,
+        filename: str,
+        content: bytes,
+        user_id: str,
+        project_id: Optional[str] = None,
+        requirement_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
         ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
         if ext in IMAGE_EXTS:
-            return self._ingest_images(filename, content, user_id)
+            return self._ingest_images(filename, content, user_id, project_id, requirement_id)
         if ext in DOC_EXTS:
-            return self._ingest_document(filename, content, user_id, ext)
+            return self._ingest_document(filename, content, user_id, ext, project_id, requirement_id)
         raise ValueError(f"不支持的文件类型: {ext}")
 
-    def ingest_text(self, text: str, user_id: str, source_name: str = "需求文本") -> Dict[str, Any]:
+    def ingest_text(
+        self,
+        text: str,
+        user_id: str,
+        source_name: str = "需求文本",
+        project_id: Optional[str] = None,
+        requirement_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
         if not text or not text.strip():
             raise ValueError("需求文本为空")
         summary, test_points = self._extract_test_points_from_text(text, user_id)
-        return self._persist_analysis(user_id, "text", source_name, summary, test_points)
+        return self._persist_analysis(
+            user_id, "text", source_name, summary, test_points, project_id, requirement_id
+        )
 
-    def _ingest_document(self, filename: str, content: bytes, user_id: str, ext: str) -> Dict[str, Any]:
+    def _ingest_document(
+        self,
+        filename: str,
+        content: bytes,
+        user_id: str,
+        ext: str,
+        project_id: Optional[str] = None,
+        requirement_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
         tmp_path = None
         try:
             with tempfile.NamedTemporaryFile(delete=False, suffix=f".{ext}") as tmp:
@@ -269,12 +348,21 @@ class WorkflowService:
             if not text.strip():
                 raise ValueError("文档内容为空，无法分析")
             summary, test_points = self._extract_test_points_from_text(text, user_id)
-            return self._persist_analysis(user_id, "document", filename, summary, test_points)
+            return self._persist_analysis(
+                user_id, "document", filename, summary, test_points, project_id, requirement_id
+            )
         finally:
             if tmp_path and os.path.exists(tmp_path):
                 os.unlink(tmp_path)
 
-    def _ingest_images(self, filename: str, content: bytes, user_id: str) -> Dict[str, Any]:
+    def _ingest_images(
+        self,
+        filename: str,
+        content: bytes,
+        user_id: str,
+        project_id: Optional[str] = None,
+        requirement_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
         mime = "image/png" if filename.lower().endswith(".png") else "image/jpeg"
         data_uri = f"data:{mime};base64,{base64.b64encode(content).decode()}"
         prompt = """你是资深测试分析师。请分析这张 UI 原型图，梳理出可测试的功能点。
@@ -291,7 +379,9 @@ class WorkflowService:
         test_points = data.get("test_points") or []
         if not test_points:
             test_points = [{"label": "页面加载与渲染", "priority": "P1", "description": "页面正常加载，元素完整渲染"}]
-        return self._persist_analysis(user_id, "image", filename, summary, test_points)
+        return self._persist_analysis(
+            user_id, "image", filename, summary, test_points, project_id, requirement_id
+        )
 
     def _extract_test_points_from_text(self, text: str, user_id: Optional[str] = None) -> Tuple[str, List[Any]]:
         prompt = f"""你是资深测试分析师。请阅读以下需求文档，梳理测试点并归纳主/子功能。
@@ -311,7 +401,16 @@ class WorkflowService:
         test_points = data.get("test_points") or []
         return summary, test_points
 
-    def _persist_analysis(self, user_id: str, source_type: str, source_name: str, summary: str, test_points: List[Any]) -> Dict[str, Any]:
+    def _persist_analysis(
+        self,
+        user_id: str,
+        source_type: str,
+        source_name: str,
+        summary: str,
+        test_points: List[Any],
+        project_id: Optional[str] = None,
+        requirement_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
         from data import session_scope
         from data.entities.workflow_entity import WorkflowAnalysisEntity
 
@@ -323,6 +422,8 @@ class WorkflowService:
                 user_id=user_id,
                 source_type=source_type,
                 source_name=source_name,
+                project_id=project_id,
+                requirement_id=requirement_id,
                 summary=summary,
                 test_points_data=test_points,
                 status="analyzed",
@@ -626,6 +727,58 @@ class WorkflowService:
 
     # ==================== 测试用例生成 ====================
 
+    def analyze_requirement_facts(self, analysis_id: str, user_id: str) -> Dict[str, Any]:
+        """用用户模型抽取结构化需求事实（业务规则/页面/交互/约束）。
+
+        失败或输出不可解析时返回空字典，由调用方降级为确定性事实。
+        """
+        from data import session_scope
+        from data.entities.workflow_entity import WorkflowAnalysisEntity
+
+        analysis = self._get_analysis(analysis_id, user_id)
+        if not analysis:
+            return {}
+
+        summary = str(analysis.get("summary") or "").strip()
+        test_points = analysis.get("test_points") or []
+        if not summary and not test_points:
+            return {}
+
+        point_lines = []
+        for point in test_points[:50]:
+            if isinstance(point, dict):
+                point_lines.append(f"- {point.get('label') or point.get('name') or point}")
+            else:
+                point_lines.append(f"- {point}")
+
+        prompt = FACTS_PROMPT.format(
+            summary=summary[:4000] or "（无摘要）",
+            points="\n".join(point_lines) or "（无测试点）",
+        )
+        raw = self._llm_for(user_id).generate(prompt)
+        data = _parse_json_object(raw)
+        if not data:
+            logger.warning(f"需求事实抽取结果不可解析: analysis={analysis_id}")
+            return {}
+
+        result: Dict[str, Any] = {}
+        for key in ("business_rules", "pages", "interactions", "constraints"):
+            items = data.get(key) or []
+            normalized = []
+            for item in items:
+                if isinstance(item, str):
+                    normalized.append({"text": item, "needs_confirmation": True})
+                elif isinstance(item, dict):
+                    item.setdefault("needs_confirmation", True)
+                    normalized.append(item)
+            result[key] = normalized
+
+        with session_scope() as session:
+            session.query(WorkflowAnalysisEntity).filter_by(
+                analysis_id=analysis_id, user_id=user_id
+            ).update({"requirement_analysis": result})
+        return result
+
     def generate_testcases(self, analysis_id: str, user_id: str) -> List[Dict[str, Any]]:
         analysis = self._get_analysis(analysis_id, user_id)
         if not analysis:
@@ -682,8 +835,17 @@ class WorkflowService:
                 "test_result": c.get("test_result", "未执行"),
             })
 
+        # 基础质量校验：字段缺失/占位内容的用例不入库
+        valid_cases = [c for c in cases if _is_case_well_formed(c)]
+        skipped = len(cases) - len(valid_cases)
+        if skipped:
+            logger.warning(f"用例基础校验未通过 {skipped} 条，已跳过: {analysis_id}")
+        if not valid_cases:
+            raise ValueError("测试用例均未通过基础校验，已保留原有用例")
+        cases = valid_cases
+
         self._replace_testcases(analysis_id, user_id, cases)
-        logger.info(f"测试用例生成完成: {analysis_id}, 数量={len(cases)}")
+        logger.info(f"测试用例生成完成: {analysis_id}, 数量={len(cases)}, 跳过={skipped}")
         return cases
 
     @staticmethod
@@ -702,51 +864,53 @@ class WorkflowService:
 
     def list_testcases(self, analysis_id: str, user_id: str) -> List[Dict[str, Any]]:
         from data import session_scope
-        from data.entities.workflow_entity import WorkflowTestCaseEntity
+        from data.entities.testcase_entity import TestCaseEntity
         with session_scope() as session:
             rows = (
-                session.query(WorkflowTestCaseEntity)
+                session.query(TestCaseEntity)
                 .filter_by(analysis_id=analysis_id, user_id=user_id)
-                .order_by(WorkflowTestCaseEntity.id.asc())
+                .filter(TestCaseEntity.is_deleted.is_(False))
+                .order_by(TestCaseEntity.id.asc())
                 .all()
             )
             return [r.to_dict() for r in rows]
 
     def create_testcase(self, analysis_id: str, user_id: str, data: Dict[str, Any]) -> Dict[str, Any]:
         from data import session_scope
-        from data.entities.workflow_entity import WorkflowTestCaseEntity
+        from data.entities.testcase_entity import TestCaseEntity
+        from services.testcase_persistence import persist_generated_cases
 
         case = self._normalize_case(data, self._max_case_no(analysis_id, user_id))
+        analysis = self._get_analysis(analysis_id, user_id) or {}
         with session_scope() as session:
-            entity = WorkflowTestCaseEntity(
-                case_no=case["case_no"],
+            persist_generated_cases(
+                session,
+                [case],
                 analysis_id=analysis_id,
                 user_id=user_id,
-                main_function=case["main_function"],
-                sub_function=case["sub_function"],
-                priority=case["priority"],
-                title=case["title"],
-                preconditions=case["preconditions"],
-                steps=case["steps"],
-                expected_result=case["expected_result"],
-                test_result=case["test_result"],
+                project_id=analysis.get("project_id"),
+                requirement_id=analysis.get("requirement_id"),
+                replace=False,
             )
-            session.add(entity)
-            session.flush()
-            case["id"] = entity.id
-        return case
+            entity = session.query(TestCaseEntity).filter_by(
+                test_id=f"{analysis_id[-8:]}-{case['case_no']}"
+            ).first()
+            return entity.to_dict() if entity else case
 
     def update_testcase(self, case_id: int, user_id: str, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         from data import session_scope
-        from data.entities.workflow_entity import WorkflowTestCaseEntity
+        from data.entities.testcase_entity import TestCaseEntity
+        from services.testcase_persistence import _to_preconditions
         with session_scope() as session:
-            row = session.query(WorkflowTestCaseEntity).filter_by(id=case_id, user_id=user_id).first()
-            if not row:
+            row = session.query(TestCaseEntity).filter_by(id=case_id, user_id=user_id).first()
+            if not row or row.is_deleted:
                 return None
             for field in ["case_no", "main_function", "sub_function", "priority", "title",
-                          "preconditions", "expected_result", "test_result"]:
+                          "expected_result", "test_result", "module"]:
                 if field in data:
                     setattr(row, field, data[field])
+            if "preconditions" in data:
+                row.preconditions = _to_preconditions(data["preconditions"])
             if "steps" in data:
                 row.steps = data["steps"] if isinstance(data["steps"], list) else []
             row.updated_at = datetime.utcnow()
@@ -755,39 +919,38 @@ class WorkflowService:
 
     def delete_testcase(self, case_id: int, user_id: str) -> bool:
         from data import session_scope
-        from data.entities.workflow_entity import WorkflowTestCaseEntity
+        from data.entities.testcase_entity import TestCaseEntity
         with session_scope() as session:
-            row = session.query(WorkflowTestCaseEntity).filter_by(id=case_id, user_id=user_id).first()
-            if not row:
+            row = session.query(TestCaseEntity).filter_by(id=case_id, user_id=user_id).first()
+            if not row or row.is_deleted:
                 return False
-            session.delete(row)
+            row.is_deleted = True
+            row.deleted_at = datetime.utcnow()
             return True
 
     def _replace_testcases(self, analysis_id: str, user_id: str, cases: List[Dict[str, Any]]) -> None:
         from data import session_scope
-        from data.entities.workflow_entity import WorkflowTestCaseEntity
+        from services.testcase_persistence import persist_generated_cases
+
+        analysis = self._get_analysis(analysis_id, user_id) or {}
         with session_scope() as session:
-            session.query(WorkflowTestCaseEntity).filter_by(analysis_id=analysis_id, user_id=user_id).delete()
-            for i, c in enumerate(cases, 1):
-                session.add(WorkflowTestCaseEntity(
-                    case_no=c["case_no"],
-                    analysis_id=analysis_id,
-                    user_id=user_id,
-                    main_function=c["main_function"],
-                    sub_function=c["sub_function"],
-                    priority=c["priority"],
-                    title=c["title"],
-                    preconditions=c["preconditions"],
-                    steps=c["steps"],
-                    expected_result=c["expected_result"],
-                    test_result=c["test_result"],
-                ))
+            persist_generated_cases(
+                session,
+                cases,
+                analysis_id=analysis_id,
+                user_id=user_id,
+                project_id=analysis.get("project_id"),
+                requirement_id=analysis.get("requirement_id"),
+                replace=True,
+            )
 
     def _max_case_no(self, analysis_id: str, user_id: str) -> int:
         from data import session_scope
-        from data.entities.workflow_entity import WorkflowTestCaseEntity
+        from data.entities.testcase_entity import TestCaseEntity
         with session_scope() as session:
-            rows = session.query(WorkflowTestCaseEntity.case_no).filter_by(analysis_id=analysis_id, user_id=user_id).all()
+            rows = session.query(TestCaseEntity.case_no).filter_by(
+                analysis_id=analysis_id, user_id=user_id
+            ).all()
         max_num = 0
         for (cn,) in rows:
             m = re.search(r"(\d+)", cn or "")

@@ -45,6 +45,17 @@ export interface ProviderTestResult {
   tested_at: string
 }
 
+/** 任务类型 -> 模型名映射（空字符串/缺省表示不覆盖） */
+export interface TaskModelMap {
+  [task: string]: string
+}
+
+export interface TaskModelsData {
+  task_models: TaskModelMap
+  effective: TaskModelMap
+  allowed_tasks: string[]
+}
+
 export const llmApi = {
   catalog(): Promise<{ success: boolean; data: { providers: ProviderCatalogItem[] } }> {
     return get('/llm/providers/catalog')
@@ -71,5 +82,15 @@ export const llmApi = {
 
   test(configId: string): Promise<{ success: boolean; data: ProviderTestResult }> {
     return post('/llm/providers/test', { config_id: configId }, { timeout: 60000 })
+  },
+
+  getTaskModels(): Promise<{ success: boolean; data: TaskModelsData }> {
+    return get('/llm/task-models')
+  },
+
+  saveTaskModels(
+    taskModels: TaskModelMap
+  ): Promise<{ success: boolean; data: { task_models: TaskModelMap } }> {
+    return put('/llm/task-models', { task_models: taskModels })
   }
 }

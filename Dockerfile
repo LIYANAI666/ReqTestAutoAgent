@@ -9,11 +9,11 @@ RUN sed -i 's/deb\.debian\.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/deb
     build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-# 复制依赖文件
-COPY requirements.txt requirements-dev.txt ./
+# 复制依赖文件（生产镜像不安装 requirements-dev.txt）
+COPY requirements.txt ./
 
 # 安装Python依赖
-RUN pip install --no-cache-dir --user -i https://mirrors.aliyun.com/pypi/simple/ -r requirements.txt -r requirements-dev.txt
+RUN pip install --no-cache-dir --user -i https://mirrors.aliyun.com/pypi/simple/ -r requirements.txt
 
 
 # 生产镜像

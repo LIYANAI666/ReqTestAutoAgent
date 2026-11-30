@@ -24,6 +24,8 @@ class WorkflowGraphState(TypedDict, total=False):
     # 输入
     requirement_text: str
     file_path: str
+    project_id: str
+    requirement_id: str
     source_type: str
     source_name: str
 
@@ -31,7 +33,9 @@ class WorkflowGraphState(TypedDict, total=False):
     summary: str
     test_points: List[Dict[str, Any]]
     requirement_facts: List[Dict[str, Any]]
+    requirement_analysis: Dict[str, Any]
     mindmap: Dict[str, Any]
+    function_hierarchy: List[Dict[str, Any]]
 
     # 测试计划与用例（P4）
     plan: Dict[str, Any]
@@ -89,12 +93,16 @@ def default_state(task_id: str, user_id: str) -> WorkflowGraphState:
         mindmap_version_id="",
         requirement_text="",
         file_path="",
+        project_id="",
+        requirement_id="",
         source_type="",
         source_name="",
         summary="",
         test_points=[],
         requirement_facts=[],
         mindmap={},
+        requirement_analysis={},
+        function_hierarchy=[],
         plan={},
         cases=[],
         validation={},

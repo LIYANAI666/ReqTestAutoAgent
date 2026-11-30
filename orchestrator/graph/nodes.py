@@ -3,11 +3,10 @@
 节点只做三件事：读取状态、调用业务能力、返回状态增量。
 所有业务能力复用 services.workflow_service.WorkflowService，避免重复实现。
 """
-import json
 import os
 import time
 import uuid
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from langgraph.types import interrupt
 
@@ -25,9 +24,11 @@ from orchestrator.graph.state import (
     STATUS_RUNNING,
     normalize_mindmap,
 )
-from services.test_planning_service import build_test_plan, validate_cases
+from services.test_planning_service import build_test_plan, build_test_plan_from_hierarchy, validate_cases
 from services.workflow_service import WorkflowService
 from utils.logger import get_logger
+from utils.structured_output import generate_with_repair
+from orchestrator.graph.schemas import CaseList
 
 logger = get_logger(__name__)
 
@@ -44,6 +45,15 @@ def _service() -> WorkflowService:
     return WorkflowService()
 
 
+def _bind_user_llm_context(state: Dict[str, Any]) -> None:
+    """把任务所属用户绑定到 LLM 上下文，确保生成使用用户自配模型。"""
+    from integrations.llm.langchain_client import set_llm_user_context
+
+    user_id = state.get("user_id")
+    if user_id:
+        set_llm_user_context(user_id)
+
+
 def parse_sources(state: Dict[str, Any]) -> Dict[str, Any]:
     """解析来源：需求文本或文件"""
     started = time.time()
@@ -58,12 +68,23 @@ def parse_sources(state: Dict[str, Any]) -> Dict[str, Any]:
             filename = os.path.basename(path)
             with open(path, "rb") as fp:
                 content = fp.read()
-            result = service.ingest_file(filename, content, user_id)
+            result = service.ingest_file(
+                filename,
+                content,
+                user_id,
+                project_id=state.get("project_id") or None,
+                requirement_id=state.get("requirement_id") or None,
+            )
         else:
             text = (state.get("requirement_text") or "").strip()
             if not text:
                 raise ValueError("requirement_text 与 file_path 不能同时为空")
-            result = service.ingest_text(text, user_id)
+            result = service.ingest_text(
+                text,
+                user_id,
+                project_id=state.get("project_id") or None,
+                requirement_id=state.get("requirement_id") or None,
+            )
     except Exception as exc:  # noqa: BLE001 - 需要把失败原因写入状态
         logger.error(f"[graph] parse_sources 失败: {exc}")
         return {
@@ -88,8 +109,8 @@ def parse_sources(state: Dict[str, Any]) -> Dict[str, Any]:
 def analyze_requirements(state: Dict[str, Any]) -> Dict[str, Any]:
     """梳理需求事实
 
-    P3 阶段不额外调用 LLM：把解析出的测试点转成带来源与待确认标记的事实条目，
-    避免同一份文档被重复分析两次。
+    1. 把解析出的测试点转成带来源与待确认标记的事实条目（确定性）；
+    2. 若 WorkflowService 支持，再调用用户模型抽取业务规则/页面/交互（失败自动降级）。
     """
     started = time.time()
     facts: List[Dict[str, Any]] = []
@@ -111,11 +132,26 @@ def analyze_requirements(state: Dict[str, Any]) -> Dict[str, Any]:
             "source_refs": [{"type": "analysis", "ref": state.get("analysis_id", "")}],
         })
 
+    requirement_analysis: Dict[str, Any] = {}
+    service = _service()
+    extractor = getattr(service, "analyze_requirement_facts", None)
+    if callable(extractor):
+        try:
+            requirement_analysis = extractor(
+                state.get("analysis_id", ""), state.get("user_id", "")
+            ) or {}
+        except Exception as exc:  # noqa: BLE001 - 事实抽取失败不阻断主流程
+            logger.warning(f"[graph] 需求事实抽取失败，使用确定性事实: {exc}")
+
     return {
         "requirement_facts": facts,
+        "requirement_analysis": requirement_analysis,
         "stage": STAGE_ANALYZING,
         "status": STATUS_RUNNING,
-        "metrics": [_metric("analyze_requirements", started, {"facts": len(facts)})],
+        "metrics": [_metric("analyze_requirements", started, {
+            "facts": len(facts),
+            "business_rules": len(requirement_analysis.get("business_rules") or []),
+        })],
     }
 
 
@@ -215,10 +251,10 @@ def persist_confirmed_version(state: Dict[str, Any]) -> str:
 
         # P4-7：脑图更新后，旧用例标记待复核，不自动覆盖
         if latest:
-            from data.entities.workflow_entity import WorkflowTestCaseEntity
-            session.query(WorkflowTestCaseEntity).filter_by(
+            from data.entities.testcase_entity import TestCaseEntity
+            session.query(TestCaseEntity).filter_by(
                 analysis_id=analysis_id, user_id=user_id
-            ).update({"needs_review": True})
+            ).update({"needs_update": True, "update_reason": "脑图已更新，需复核"})
 
     return version_id
 
@@ -269,11 +305,155 @@ def normalize_mindmap_node(state: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def plan_test_coverage(state: Dict[str, Any]) -> Dict[str, Any]:
-    """测试规划：按测试点选择设计方法并估算用例数量（P4-1）"""
+def _children_of(node: Dict[str, Any]) -> List[Dict[str, Any]]:
+    return [child for child in (node.get("children") or []) if isinstance(child, dict)]
+
+
+def _node_text(node: Dict[str, Any]) -> str:
+    return str(node.get("text") or "").strip()
+
+
+def _node_id(node: Dict[str, Any]) -> str:
+    return str(node.get("node_id") or "").strip()
+
+
+def _node_priority(node: Dict[str, Any]) -> str:
+    priority = str(node.get("priority") or "P1").upper()
+    return priority if priority in ("P0", "P1", "P2", "P3") else "P1"
+
+
+def _is_test_point(node: Dict[str, Any]) -> bool:
+    return node.get("node_type") == "test_point" or not _children_of(node)
+
+
+def _collect_points(node: Dict[str, Any]) -> List[Dict[str, Any]]:
+    if _is_test_point(node):
+        return [{
+            "test_point_id": _node_id(node),
+            "text": _node_text(node),
+            "priority": _node_priority(node),
+        }] if _node_id(node) else []
+    points: List[Dict[str, Any]] = []
+    for child in _children_of(node):
+        points.extend(_collect_points(child))
+    return points
+
+
+def build_function_hierarchy(root: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """从确认版脑图推导功能层级：主功能 → 子功能 → 测试点（带稳定 ID）。
+
+    兼容三种结构：
+    1. root → 主功能 → 子功能 → 测试点；
+    2. root → 主功能 → 测试点（无显式子功能时，子功能取主功能）；
+    3. root → 测试点（根节点作为唯一主功能）。
+    """
+    if not isinstance(root, dict) or not root:
+        return []
+
+    children = _children_of(root)
+    if not children:
+        return []
+
+    root_text = _node_text(root) or "未分类"
+
+    if all(_is_test_point(child) for child in children):
+        return [{
+            "main_function": root_text,
+            "node_id": _node_id(root),
+            "sub_functions": [{
+                "sub_function": root_text,
+                "node_id": _node_id(root),
+                "test_points": _collect_points(root),
+            }],
+        }]
+
+    hierarchy: List[Dict[str, Any]] = []
+    for main_node in children:
+        main_name = _node_text(main_node) or root_text
+        sub_functions: List[Dict[str, Any]] = []
+        main_children = _children_of(main_node)
+        direct_points = [child for child in main_children if _is_test_point(child)]
+        sub_nodes = [child for child in main_children if not _is_test_point(child)]
+
+        if direct_points or not sub_nodes:
+            points: List[Dict[str, Any]] = []
+            for point_node in direct_points:
+                points.extend(_collect_points(point_node))
+            sub_functions.append({
+                "sub_function": main_name,
+                "node_id": _node_id(main_node),
+                "test_points": points,
+            })
+
+        for sub_node in sub_nodes:
+            sub_functions.append({
+                "sub_function": _node_text(sub_node) or main_name,
+                "node_id": _node_id(sub_node),
+                "test_points": _collect_points(sub_node),
+            })
+
+        hierarchy.append({
+            "main_function": main_name,
+            "node_id": _node_id(main_node),
+            "sub_functions": sub_functions,
+        })
+    return hierarchy
+
+
+def _persist_function_hierarchy(analysis_id: str, user_id: str, hierarchy: List[Dict[str, Any]]) -> None:
+    if not analysis_id or not user_id:
+        return
+    from data import session_scope
+    from data.entities.workflow_entity import WorkflowAnalysisEntity
+
+    with session_scope() as session:
+        session.query(WorkflowAnalysisEntity).filter_by(
+            analysis_id=analysis_id, user_id=user_id
+        ).update({"function_hierarchy": hierarchy})
+
+
+def analyze_function_hierarchy(state: Dict[str, Any]) -> Dict[str, Any]:
+    """功能层级分析：把确认版脑图转成规划可消费的结构并落库"""
     started = time.time()
     mindmap = state.get("mindmap") or {}
-    plan = build_test_plan(mindmap.get("root_node"), state.get("mindmap_version_id", ""))
+    hierarchy = build_function_hierarchy(mindmap.get("root_node"))
+
+    try:
+        _persist_function_hierarchy(
+            state.get("analysis_id", ""), state.get("user_id", ""), hierarchy
+        )
+    except Exception as exc:  # noqa: BLE001 - 落库失败不阻断规划
+        logger.warning(f"[graph] 功能层级落库失败: {exc}")
+
+    main_count = len(hierarchy)
+    sub_count = sum(len(item.get("sub_functions") or []) for item in hierarchy)
+    point_count = sum(
+        len(sub.get("test_points") or [])
+        for item in hierarchy
+        for sub in item.get("sub_functions") or []
+    )
+
+    return {
+        "function_hierarchy": hierarchy,
+        "stage": STAGE_PLANNING,
+        "status": STATUS_RUNNING,
+        "metrics": [_metric("analyze_function_hierarchy", started, {
+            "main_functions": main_count,
+            "sub_functions": sub_count,
+            "test_points": point_count,
+        })],
+    }
+
+
+def plan_test_coverage(state: Dict[str, Any]) -> Dict[str, Any]:
+    """测试规划：按确认后的功能层级选择设计方法并估算用例数量（P4-1）"""
+    started = time.time()
+    hierarchy = state.get("function_hierarchy") or []
+    if hierarchy:
+        plan = build_test_plan_from_hierarchy(hierarchy, state.get("mindmap_version_id", ""))
+    else:
+        mindmap = state.get("mindmap") or {}
+        plan = build_test_plan(mindmap.get("root_node"), state.get("mindmap_version_id", ""))
 
     return {
         "plan": plan,
@@ -316,29 +496,9 @@ JSON 结构：
 ]"""
 
 
-def _parse_json_payload(raw: str) -> List[Dict[str, Any]]:
-    """从 LLM 输出中提取 JSON 数组"""
-    if not raw:
-        return []
-    text = raw.strip()
-    if text.startswith("```"):
-        text = text.strip("`")
-        if text.lower().startswith("json"):
-            text = text[4:]
-    start = text.find("[")
-    end = text.rfind("]")
-    if start == -1 or end == -1 or end <= start:
-        return []
-    try:
-        data = json.loads(text[start:end + 1])
-    except json.JSONDecodeError:
-        return []
-    return data if isinstance(data, list) else []
-
-
 def generate_cases_via_llm(main: str, sub: str, points: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """单批生成（测试中可通过 monkeypatch 替换）"""
-    llm = get_llm_client()
+    llm = get_llm_client(task="generation")
     point_lines = []
     for point in points:
         methods = "、".join(scene["method_label"] for scene in point.get("scenarios", []))
@@ -347,8 +507,15 @@ def generate_cases_via_llm(main: str, sub: str, points: List[Dict[str, Any]]) ->
         )
 
     prompt = CASE_PROMPT.format(main=main, sub=sub, points="\n".join(point_lines))
-    raw = llm.generate(prompt)
-    return _parse_json_payload(raw)
+    result, metrics = generate_with_repair(llm.generate, prompt, CaseList)
+    if result is None:
+        logger.warning(
+            f"用例结构化解析失败（attempts={metrics['attempts']}）: {metrics['error']}"
+        )
+        return []
+    if metrics["repaired"]:
+        logger.info("用例生成触发一次结构化修复重试并成功")
+    return [case.model_dump(exclude_defaults=True) for case in result.root]
 
 
 def _group_by_sub_function(plan: Dict[str, Any]) -> Dict[Any, List[Dict[str, Any]]]:
@@ -393,6 +560,7 @@ def _normalize_generated_case(
 def generate_cases_by_subfunction(state: Dict[str, Any]) -> Dict[str, Any]:
     """按子功能分批生成用例（P4-2）"""
     started = time.time()
+    _bind_user_llm_context(state)
     plan = state.get("plan") or {}
     if not plan.get("test_points"):
         return {
@@ -466,6 +634,7 @@ def validate_generated_cases(state: Dict[str, Any]) -> Dict[str, Any]:
 def repair_missing_cases(state: Dict[str, Any]) -> Dict[str, Any]:
     """定向补生成：只补未覆盖测试点，最多 1 轮（P4-4）"""
     started = time.time()
+    _bind_user_llm_context(state)
     plan = state.get("plan") or {}
     missing_ids = set(state.get("missing_points") or [])
     points = [p for p in plan.get("test_points", []) if p["test_point_id"] in missing_ids]
@@ -500,22 +669,44 @@ def repair_missing_cases(state: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def persist_results(state: Dict[str, Any]) -> Dict[str, Any]:
-    """用例落库（P4-5）"""
+    """用例落库（P4-5）：过滤未通过校验的用例，重复执行为幂等替换"""
     started = time.time()
     cases = state.get("cases") or []
     analysis_id = state.get("analysis_id", "")
     user_id = state.get("user_id", "")
 
-    if not cases:
+    # 未通过质量校验的用例不落库（按标题定位校验报告中的问题用例）
+    validation = state.get("validation") or {}
+    invalid_titles = {
+        str(issue.get("title") or "").strip()
+        for issue in validation.get("issues") or []
+        if issue.get("title")
+    }
+    valid_cases = [
+        case for case in cases
+        if str(case.get("title") or "").strip() not in invalid_titles
+    ]
+    skipped_invalid = len(cases) - len(valid_cases)
+
+    if not valid_cases:
+        reason = "用例均未通过质量校验" if cases else "没有可落库的用例"
         return {
             "stage": STAGE_COMPLETED,
             "status": "failed",
-            "errors": [{"node": "persist_results", "reason": "没有可落库的用例"}],
-            "metrics": [_metric("persist_results", started, {"saved": 0})],
+            "errors": [{"node": "persist_results", "reason": reason}],
+            "metrics": [_metric("persist_results", started, {"saved": 0, "skipped_invalid": skipped_invalid})],
         }
 
     try:
-        saved = _save_cases(cases, analysis_id, user_id)
+        saved = _save_cases(
+            valid_cases,
+            analysis_id,
+            user_id,
+            project_id=state.get("project_id") or None,
+            requirement_id=state.get("requirement_id") or None,
+            task_id=state.get("generation_task_id", ""),
+            replace=True,
+        )
     except Exception as exc:  # noqa: BLE001
         logger.error(f"[graph] 用例落库失败: {exc}")
         return {
@@ -528,38 +719,32 @@ def persist_results(state: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "stage": STAGE_COMPLETED,
         "status": STATUS_COMPLETED,
-        "metrics": [_metric("persist_results", started, {"saved": saved})],
+        "metrics": [_metric("persist_results", started, {
+            "saved": saved,
+            "skipped_invalid": skipped_invalid,
+        })],
     }
 
 
-def _save_cases(cases: List[Dict[str, Any]], analysis_id: str, user_id: str) -> int:
+def _save_cases(
+    cases: List[Dict[str, Any]],
+    analysis_id: str,
+    user_id: str,
+    project_id: Optional[str] = None,
+    requirement_id: Optional[str] = None,
+    task_id: str = "",
+) -> int:
     from data import session_scope
-    from data.entities.workflow_entity import WorkflowTestCaseEntity
+    from services.testcase_persistence import persist_generated_cases
 
     with session_scope() as session:
-        existing = (
-            session.query(WorkflowTestCaseEntity)
-            .filter_by(analysis_id=analysis_id)
-            .count()
+        return persist_generated_cases(
+            session,
+            cases,
+            analysis_id=analysis_id,
+            user_id=user_id,
+            project_id=project_id,
+            requirement_id=requirement_id,
+            replace=False,
+            task_id=task_id,
         )
-        for index, case in enumerate(cases, start=existing + 1):
-            session.add(WorkflowTestCaseEntity(
-                case_no=f"TC-{index:04d}",
-                analysis_id=analysis_id,
-                user_id=user_id,
-                main_function=case.get("main_function"),
-                sub_function=case.get("sub_function"),
-                priority=case.get("priority"),
-                title=case.get("title"),
-                preconditions=case.get("preconditions"),
-                steps=case.get("steps"),
-                expected_result=case.get("expected_result"),
-                test_result="未执行",
-                test_point_id=case.get("test_point_id"),
-                mindmap_version_id=case.get("mindmap_version_id"),
-                source_refs=case.get("source_refs"),
-                generation_task_id=case.get("generation_task_id"),
-                needs_review=False,
-                is_deleted=False,
-            ))
-    return len(cases)

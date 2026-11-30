@@ -1,8 +1,15 @@
 # -*- coding: utf-8 -*-
-import paramiko, sys, io, hashlib
+import paramiko, sys, io, hashlib, os
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 
-host, port, user, pwd = "223.4.179.237", 22, "root", "Ly750720"
+# 服务器连接信息从环境变量读取，禁止硬编码口令
+host = os.environ.get("ECS_HOST", "223.4.179.237")
+port = 22
+user = os.environ.get("ECS_USER", "root")
+pwd = os.environ.get("ECS_PASSWORD", "")
+if not pwd:
+    raise SystemExit("请先设置环境变量 ECS_PASSWORD（ECS 登录口令）")
+
 client = paramiko.SSHClient()
 client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
 

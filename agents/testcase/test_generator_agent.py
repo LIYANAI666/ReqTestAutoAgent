@@ -33,7 +33,7 @@ class TestGeneratorAgent(BaseAgent):
             max_retries=3,
             timeout=180
         )
-        self._llm_client = get_llm_client()
+        self._llm_client = get_llm_client(task="generation")
         self._prompt_manager = get_prompt_manager()
     
     def validate_input(self, input_data: Any) -> bool:

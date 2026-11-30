@@ -150,9 +150,15 @@ export const workflowApi = {
   },
 
   /** 上传 UI 原型图或需求文档，梳理测试点并生成思维导图 */
-  upload(file: File, onProgress?: (percent: number) => void): Promise<WorkflowResponse> {
+  upload(
+    file: File,
+    onProgress?: (percent: number) => void,
+    options?: { projectId?: string; requirementId?: string }
+  ): Promise<WorkflowResponse> {
     const formData = new FormData()
     formData.append('file', file)
+    if (options?.projectId) formData.append('project_id', options.projectId)
+    if (options?.requirementId) formData.append('requirement_id', options.requirementId)
     return post(`${BASE}/upload`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
       // 需求解析与思维导图生成依赖 LLM，耗时较长
@@ -165,8 +171,14 @@ export const workflowApi = {
   },
 
   /** 文本需求分析 */
-  analyzeText(text: string): Promise<WorkflowResponse> {
-    return post(`${BASE}/upload`, new URLSearchParams({ text }), {
+  analyzeText(
+    text: string,
+    options?: { projectId?: string; requirementId?: string }
+  ): Promise<WorkflowResponse> {
+    const params = new URLSearchParams({ text })
+    if (options?.projectId) params.append('project_id', options.projectId)
+    if (options?.requirementId) params.append('requirement_id', options.requirementId)
+    return post(`${BASE}/upload`, params, {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
     })
   },
@@ -181,7 +193,7 @@ export const workflowApi = {
   saveMindmap(
     analysisId: string,
     mapData: MindMapData,
-    structure?: MindMapData | null,
+    structure?: Record<string, unknown> | null,
     changeSummary?: string
   ): Promise<WorkflowResponse> {
     return put(`${BASE}/mindmap`, {
