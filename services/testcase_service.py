@@ -61,7 +61,7 @@ class TestCaseService:
             
             # 生成向量
             for case in test_cases:
-                case.vector_content = self._generate_vector(case)
+                case.vector = self._generate_vector(case)
             
             return {
                 "success": True,
@@ -96,7 +96,7 @@ class TestCaseService:
             
             # 生成向量
             for case in test_cases:
-                case.vector_content = self._generate_vector(case)
+                case.vector = self._generate_vector(case)
             
             return {
                 "success": True,
@@ -130,7 +130,7 @@ class TestCaseService:
             
             # 生成向量
             for case in test_cases:
-                case.vector_content = self._generate_vector(case)
+                case.vector = self._generate_vector(case)
             
             return {
                 "success": True,

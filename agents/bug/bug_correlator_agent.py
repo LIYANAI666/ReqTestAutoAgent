@@ -128,7 +128,7 @@ class BugCorrelatorAgent(BaseAgent):
             )
         
         except Exception as e:
-            logger.error(f"BUG关联失败: {str(e)}", exc_info=True)
+            logger.opt(exception=True).error(f"BUG关联失败: {str(e)}")
             return AgentResult.failure(f"BUG关联失败: {str(e)}")
     
     def _find_similar_bugs(
@@ -154,7 +154,7 @@ class BugCorrelatorAgent(BaseAgent):
             query_text = f"""
 需求：{requirement.title}
 功能点：{', '.join([fp.name for fp in requirement.function_points])}
-业务规则：{', '.join([r.description for r in requirement.business_rules])}
+业务规则：{', '.join(str(r) for r in requirement.business_rules)}
 """
             
             # 格式化历史BUG
@@ -232,7 +232,7 @@ BUG编号: {bug.bug_id}
             keywords.update(fp.description.split())
         
         for rule in requirement.business_rules:
-            keywords.update(rule.description.split())
+            keywords.update(str(rule).split())
         
         # 匹配BUG
         results = []
@@ -347,6 +347,7 @@ BUG列表：
             bug = item["bug"]
             
             case = TestCase(
+                test_id=f"EXC-{len(test_cases) + 1:03d}",
                 title=f"基于历史BUG的异常测试-{bug.title}",
                 module=bug.module or requirement.function_points[0].name if requirement.function_points else "通用",
                 test_method=TestMethod.ERROR_GUESSING,
@@ -366,6 +367,7 @@ BUG列表：
         # 2. 基于BUG模式生成测试用例
         for pattern in bug_analysis.get("patterns", []):
             case = TestCase(
+                test_id=f"EXC-{len(test_cases) + 1:03d}",
                 title=f"基于BUG模式的测试-{pattern.get('pattern_name', '未命名')}",
                 module="通用",
                 test_method=TestMethod.ERROR_GUESSING,
@@ -398,6 +400,7 @@ BUG列表：
         # 3. 基于需求异常场景生成测试用例
         for exception in requirement.exception_scenarios:
             case = TestCase(
+                test_id=f"EXC-{len(test_cases) + 1:03d}",
                 title=f"异常场景测试-{exception}",
                 module=exception.split("-")[0] if "-" in exception else "通用",
                 test_method=TestMethod.ERROR_GUESSING,

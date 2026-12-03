@@ -275,7 +275,7 @@ class IterationManager:
             )
 
         except Exception as e:
-            logger.error(f"迭代 {iteration} 执行失败: {str(e)}", exc_info=True)
+            logger.opt(exception=True).error(f"迭代 {iteration} 执行失败: {str(e)}")
             record.status = IterationStatus.PENDING
             return WorkflowResponse(
                 success=False,
@@ -366,7 +366,7 @@ class IterationManager:
                 ]
             )
         except Exception as e:
-            logger.error(f"保存思维导图编辑失败: {str(e)}", exc_info=True)
+            logger.opt(exception=True).error(f"保存思维导图编辑失败: {str(e)}")
             return WorkflowResponse(
                 success=False,
                 message=f"保存失败: {str(e)}",
@@ -429,7 +429,7 @@ class IterationManager:
                 ]
             )
         except Exception as e:
-            logger.error(f"重新生成测试用例失败: {str(e)}", exc_info=True)
+            logger.opt(exception=True).error(f"重新生成测试用例失败: {str(e)}")
             return WorkflowResponse(
                 success=False,
                 message=f"生成失败: {str(e)}",

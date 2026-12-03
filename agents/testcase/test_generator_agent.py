@@ -160,7 +160,7 @@ class TestGeneratorAgent(BaseAgent):
             )
         
         except Exception as e:
-            logger.error(f"测试用例生成失败: {str(e)}", exc_info=True)
+            logger.opt(exception=True).error(f"测试用例生成失败: {str(e)}")
             return AgentResult.failure(f"测试用例生成失败: {str(e)}")
     
     def _generate_equivalence_class_cases(self, requirement: Requirement) -> List[TestCase]:

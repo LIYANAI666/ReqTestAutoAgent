@@ -91,7 +91,7 @@ class DeepAnalyzerAgent(BaseAgent):
             else:
                 raise ValueError(f"文件解析失败: {parse_result.get('error')}")
         except Exception as e:
-            logger.error(f"加载文件失败: {str(e)}", exc_info=True)
+            logger.opt(exception=True).error(f"加载文件失败: {str(e)}")
             raise
 
     def execute(self, input_data: Dict[str, Any], **kwargs) -> AgentResult:
@@ -222,7 +222,7 @@ class DeepAnalyzerAgent(BaseAgent):
             )
 
         except Exception as e:
-            logger.error(f"深度分析失败: {str(e)}", exc_info=True)
+            logger.opt(exception=True).error(f"深度分析失败: {str(e)}")
             return AgentResult.failure(f"深度分析失败: {str(e)}")
 
     def _generate_document_summary(self, text: str) -> str:
@@ -528,7 +528,7 @@ class DeepAnalyzerAgent(BaseAgent):
             logger.warning(f"LLM返回JSON解析失败 ({need_type.value}): {e}")
             return []
         except Exception as e:
-            logger.error(f"解析需求失败 ({need_type.value}): {e}", exc_info=True)
+            logger.opt(exception=True).error(f"解析需求失败 ({need_type.value}): {e}")
             return []
 
     # ==================== LLM降级方法（关键词规则引擎） ====================

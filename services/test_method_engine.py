@@ -422,7 +422,7 @@ class TestMethodEngine:
             logger.warning(f"LLM返回JSON解析失败 ({method_name}): {e}")
             return []
         except Exception as e:
-            logger.error(f"生成测试用例失败 ({method_name}): {e}", exc_info=True)
+            logger.opt(exception=True).error(f"生成测试用例失败 ({method_name}): {e}")
             return []
 
     def _deduplicate_cases(self, cases: List[Dict[str, Any]]) -> List[Dict[str, Any]]:

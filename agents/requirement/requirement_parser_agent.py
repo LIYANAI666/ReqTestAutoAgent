@@ -16,6 +16,30 @@ from utils.logger import get_logger
 logger = get_logger(__name__)
 
 
+def _as_text_list(values: Any) -> List[str]:
+    """把 LLM 输出的「字符串 / 对象」混合列表压平成字符串列表。
+
+    提示词要求 ``[{"text": "..."}]``，而领域模型是 ``List[str]``；
+    模型也常直接输出字符串。两种形态都接受，避免因格式差异整条解析失败。
+    """
+    result: List[str] = []
+    for item in values or []:
+        if isinstance(item, str):
+            if item.strip():
+                result.append(item.strip())
+        elif isinstance(item, dict):
+            text = (
+                item.get("text")
+                or item.get("name")
+                or item.get("description")
+                or item.get("rule")
+                or item.get("scenario")
+            )
+            if text:
+                result.append(str(text).strip())
+    return result
+
+
 class RequirementParserAgent(BaseAgent):
     """
     需求解析Agent
@@ -176,7 +200,7 @@ class RequirementParserAgent(BaseAgent):
             )
         
         except Exception as e:
-            logger.error(f"需求解析失败: {str(e)}", exc_info=True)
+            logger.opt(exception=True).error(f"需求解析失败: {str(e)}")
             return AgentResult.failure(f"需求解析失败: {str(e)}")
     
     def _analyze_requirement(self, text: str) -> Dict[str, Any]:
@@ -304,6 +328,10 @@ class RequirementParserAgent(BaseAgent):
         # 提取功能点
         function_points = []
         for fp_data in analysis_result.get("function_points", []):
+            if isinstance(fp_data, str):
+                # 模型有时直接输出功能点名称列表
+                function_points.append(FunctionPoint(name=fp_data, description=""))
+                continue
             function_points.append(FunctionPoint(
                 name=fp_data.get("name", ""),
                 description=fp_data.get("description", ""),
@@ -316,15 +344,18 @@ class RequirementParserAgent(BaseAgent):
                     f if not isinstance(f, str) else OutputField(name=f, field_type="string")
                     for f in fp_data.get("output_fields", [])
                 ],
-                business_rules=fp_data.get("business_rules", [])
+                business_rules=_as_text_list(fp_data.get("business_rules", []))
             ))
         
         # 提取业务规则
-        business_rules = analysis_result.get("business_rules", [])
+        business_rules = _as_text_list(analysis_result.get("business_rules", []))
         
         # 提取输入字段
         input_fields = []
         for field_data in analysis_result.get("input_fields", []):
+            if isinstance(field_data, str):
+                input_fields.append(InputField(name=field_data, field_type="string"))
+                continue
             input_fields.append(InputField(
                 name=field_data.get("name", ""),
                 field_type=field_data.get("type", "string"),
@@ -340,11 +371,11 @@ class RequirementParserAgent(BaseAgent):
         # 创建Requirement对象
         requirement = Requirement(
             req_id=f"REQ-{uuid.uuid4().hex[:8].upper()}",
-            title=analysis_result.get("function_points", [{}])[0].get("name", "未命名需求") if analysis_result.get("function_points") else "未命名需求",
-            content=analysis_result.get("function_points", [{}])[0].get("description", "") if analysis_result.get("function_points") else "",
+            title=function_points[0].name if function_points else "未命名需求",
+            content=function_points[0].description if function_points else "",
             function_points=function_points,
             business_rules=business_rules,
-            exception_scenarios=analysis_result.get("exception_scenarios", []),
+            exception_scenarios=_as_text_list(analysis_result.get("exception_scenarios", [])),
             input_fields=input_fields,
             output_fields=[
                 f if not isinstance(f, str) else OutputField(name=f, field_type="string")

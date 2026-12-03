@@ -290,7 +290,7 @@ class BaseAgent(ABC):
         except Exception as e:
             self.status = AgentStatus.FAILED
             error_msg = f"Agent [{self.name}] 执行失败: {str(e)}"
-            self.logger.error(error_msg, exc_info=True)
+            self.logger.opt(exception=True).error(error_msg)
             
             # 记录异常信息
             if self._context:

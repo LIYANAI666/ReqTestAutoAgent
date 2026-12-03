@@ -65,6 +65,11 @@ class Requirement(RequirementBase, IDMixin, TimestampMixin):
     
     # 向量信息
     vector: Optional[List[float]] = Field(None, description="需求向量表示")
+
+    # 解析元信息（解析器写入，此前缺失导致被静默丢弃）
+    summary: Optional[str] = Field(None, description="需求摘要")
+    source: Optional[str] = Field(None, description="需求来源：direct_input / file / ...")
+    source_path: Optional[str] = Field(None, description="原始来源路径")
     
     # 变更记录
     changes: List[RequirementChange] = Field(

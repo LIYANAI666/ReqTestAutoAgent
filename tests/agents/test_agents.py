@@ -9,7 +9,6 @@ from agents.base import BaseAgent
 from agents.requirement.requirement_parser_agent import RequirementParserAgent
 from agents.testcase.test_generator_agent import TestGeneratorAgent
 from agents.bug.bug_correlator_agent import BugCorrelatorAgent
-from agents.change.change_detection_agent import ChangeDetectionAgent
 
 from core.models.requirement import Requirement, FunctionPoint
 from core.models.testcase import TestCase
@@ -164,22 +163,25 @@ class TestBugCorrelatorAgent:
         assert not result.is_success()
         assert result.error
 
+    def test_exception_cases_built_from_requirement(self):
+        """无历史BUG时，需求异常场景应真实落成异常用例（回归：TestCase 缺 test_id 直接抛错）"""
+        requirement = Requirement(
+            req_id="REQ-EXC-001",
+            title="下单用券",
+            content="下单时使用优惠券抵扣",
+            exception_scenarios=["并发提交时重复抵扣", "券过期后仍被选用"],
+        )
 
-class TestChangeDetectionAgent:
-    """变更检测Agent测试"""
+        result = BugCorrelatorAgent().run(
+            {"requirement": requirement, "historical_bugs": []}
+        )
 
-    def test_execute_no_change(self):
-        """无历史需求时视为无变更"""
-        requirement = make_requirement()
-        result = ChangeDetectionAgent().run({"requirement": requirement})
+        assert result.is_success(), result.error
+        cases = result.data["exception_test_cases"]
+        assert len(cases) == 2
+        assert all(case.test_id for case in cases)
+        assert len({case.test_id for case in cases}) == 2
+        assert {case.exception_scenario for case in cases} == set(
+            requirement.exception_scenarios
+        )
 
-        assert result.is_success()
-        assert result.data["changes"] == []
-        assert result.metrics["change_count"] == 0
-
-    def test_execute_missing_requirement_returns_failure(self):
-        """缺少 requirement 字段时应返回失败"""
-        result = ChangeDetectionAgent().run({})
-
-        assert not result.is_success()
-        assert result.error

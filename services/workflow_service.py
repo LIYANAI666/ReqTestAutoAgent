@@ -233,15 +233,14 @@ class WorkflowService:
         root_node["node_type"] = "root"
         root_node["priority"] = root_node.get("priority") or "P0"
 
-        def build_children(node: Dict[str, Any], level: int) -> None:
-            children = [c for c in (node.get("children") or [])]
-            node["children"] = []
-            for idx, child in enumerate(children, 1):
-                c = self._normalize_node(child, node["node_id"], level, idx)
-                build_children(c, level + 1)
-                node["children"].append(c)
+        def build_children(raw_node: Dict[str, Any], node: Dict[str, Any], level: int) -> None:
+            """按原始节点递归展开；_normalize_node 不复制 children，必须从 raw 读取"""
+            for idx, child in enumerate(raw_node.get("children") or [], 1):
+                normalized = self._normalize_node(child, node["node_id"], level, idx)
+                build_children(child, normalized, level + 1)
+                node["children"].append(normalized)
 
-        build_children(root_node, 1)
+        build_children(root, root_node, 1)
 
         total = self._count_nodes(root_node)
         return {

@@ -229,7 +229,6 @@ def persist_confirmed_version(state: Dict[str, Any]) -> str:
         version_no = (latest.version_no + 1) if latest else 1
 
         session.add(MindMapVersionEntity(
-            id=uuid.uuid4().hex,
             version_id=version_id,
             map_id=map_id,
             analysis_id=analysis_id,

@@ -59,7 +59,7 @@ class RequirementService:
             
             # 生成向量表示
             if requirement:
-                requirement.vector_content = self._generate_vector(requirement)
+                requirement.vector = self._generate_vector(requirement)
             
             return {
                 "success": True,
@@ -95,7 +95,7 @@ class RequirementService:
             for item in result.data.get("results", []):
                 requirement = item.get("data", {}).get("requirement")
                 if requirement:
-                    requirement.vector_content = self._generate_vector(requirement)
+                    requirement.vector = self._generate_vector(requirement)
             
             return {
                 "success": True,
@@ -136,9 +136,9 @@ class RequirementService:
                 text_parts.append(fp.name or "")
                 text_parts.append(fp.description or "")
             
-            # 添加业务规则
+            # 添加业务规则（模型为 List[str]）
             for rule in requirement.business_rules:
-                text_parts.append(rule.description or "")
+                text_parts.append(rule or "")
             
             combined_text = " ".join(filter(None, text_parts))
             

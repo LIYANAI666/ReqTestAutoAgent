@@ -109,7 +109,7 @@ async def upload(
         logger.warning(f"上传分析参数错误: {str(e)}")
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        logger.error(f"上传分析失败: {str(e)}", exc_info=True)
+        logger.opt(exception=True).error(f"上传分析失败: {str(e)}")
         raise HTTPException(status_code=500, detail=f"分析失败: {str(e)}")
 
 

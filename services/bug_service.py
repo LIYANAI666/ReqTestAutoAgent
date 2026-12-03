@@ -56,11 +56,11 @@ class BugService:
             # 为异常用例生成向量
             exception_cases = result.data.get("exception_test_cases", [])
             for case in exception_cases:
-                case.vector_content = self._generate_vector(case)
+                case.vector = self._generate_vector(case)
             
             return {
                 "success": True,
-                "requirement_id": requirement.requirement_id,
+                "requirement_id": requirement.req_id,
                 "similar_bugs": result.data.get("similar_bugs", []),
                 "bug_analysis": result.data.get("bug_analysis", {}),
                 "exception_test_cases": exception_cases,

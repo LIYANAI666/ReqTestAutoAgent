@@ -76,7 +76,7 @@ class ExampleAgent(BaseAgent):
             )
         
         except Exception as e:
-            self.logger.error(f"处理失败: {str(e)}", exc_info=True)
+            self.logger.opt(exception=True).error(f"处理失败: {str(e)}")
             return AgentResult.failure(error=str(e))
     
     def pre_process(self, input_data: Any, **kwargs) -> Any:

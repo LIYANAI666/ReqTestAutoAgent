@@ -22,7 +22,9 @@ class TestCaseBase(BaseDocument):
     module: Optional[str] = Field(None, description="所属模块")
     priority: Priority = Field(default=Priority.P1, description="优先级")
     status: TestCaseStatus = Field(default=TestCaseStatus.GENERATED, description="用例状态")
-    
+    # 向量信息（与 Requirement.vector 同名，供检索使用）
+    vector: Optional[List[float]] = Field(None, description="用例向量表示")
+
     model_config = ConfigDict(use_enum_values=True)
 
 

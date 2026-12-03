@@ -227,7 +227,7 @@ class RequirementTestPipeline:
             logger.info("Pipeline执行完成")
             
         except Exception as e:
-            logger.error(f"Pipeline执行失败: {str(e)}", exc_info=True)
+            logger.opt(exception=True).error(f"Pipeline执行失败: {str(e)}")
             results["success"] = False
             results["error"] = str(e)
         

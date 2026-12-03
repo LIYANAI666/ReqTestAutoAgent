@@ -160,8 +160,15 @@ class LLMClient:
                 elif role == "assistant":
                     langchain_messages.append(AIMessage(content=content))
             
-            # 调用LLM
-            response = self.llm(langchain_messages, **kwargs)
+            # 调用LLM（langchain-core 1.x 已移除模型实例的 __call__，必须走 invoke）
+            response = self.llm.invoke(langchain_messages, **kwargs)
+
+            # 部分 OpenAI 兼容端点会返回 content 块列表，统一拼成纯文本
+            if isinstance(getattr(response, "content", None), list):
+                response.content = "".join(
+                    block.get("text", "") if isinstance(block, dict) else str(block)
+                    for block in response.content
+                )
 
             # 从 response_metadata 读取 token 用量（langchain-core 原生支持，无需 langchain-community）
             usage = getattr(response, "usage_metadata", None) or {}
@@ -171,7 +178,7 @@ class LLMClient:
             return response.content
         
         except Exception as e:
-            logger.error(f"LLM调用失败: {str(e)}", exc_info=True)
+            logger.opt(exception=True).error(f"LLM调用失败: {str(e)}")
             raise
     
     def generate(
@@ -260,7 +267,7 @@ class LLMClient:
             LLMChain实例
         """
         return LLMChain(
-            llm=self._llm,
+            llm=self.llm,  # 走惰性属性，直接取 _llm 会拿到 None
             prompt=prompt_template,
             output_key=output_key,
             verbose=settings.DEBUG
@@ -291,7 +298,7 @@ class LLMClient:
             return result
         
         except Exception as e:
-            logger.error(f"Chain执行失败: {str(e)}", exc_info=True)
+            logger.opt(exception=True).error(f"Chain执行失败: {str(e)}")
             raise
     
     def get_token_count(self, text: str) -> int:
@@ -389,7 +396,7 @@ class EmbeddingClient:
             return vector
         
         except Exception as e:
-            logger.error(f"文本嵌入失败: {str(e)}", exc_info=True)
+            logger.opt(exception=True).error(f"文本嵌入失败: {str(e)}")
             raise
     
     def embed_texts(self, texts: List[str]) -> List[List[float]]:
@@ -408,7 +415,7 @@ class EmbeddingClient:
             return vectors
         
         except Exception as e:
-            logger.error(f"批量文本嵌入失败: {str(e)}", exc_info=True)
+            logger.opt(exception=True).error(f"批量文本嵌入失败: {str(e)}")
             raise
     
     def get_dimension(self) -> int:
