@@ -239,6 +239,21 @@ def main() -> int:
             report["steps"]["library"] = {
                 "total": total,
                 "complete": complete_count,
+                # 全量导出：人工对照/复盘需要逐条比对，只留 3 条样例不够用
+                "cases": [
+                    {
+                        "case_no": case.get("case_no"),
+                        "title": case.get("title"),
+                        "priority": case.get("priority"),
+                        "preconditions": case.get("preconditions"),
+                        "steps": case.get("steps"),
+                        "expected_result": case.get("expected_result"),
+                        "test_point_id": case.get("test_point_id"),
+                        "test_method": case.get("test_method"),
+                        "basis": case.get("basis"),
+                    }
+                    for case in items
+                ],
                 "sample": [
                     {
                         "case_no": case.get("case_no"),
