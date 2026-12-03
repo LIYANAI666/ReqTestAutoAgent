@@ -22,7 +22,7 @@
   "frontend_views": 14,
   "frontend_routes": 14,
   "test_files": 39,
-  "test_cases": 271,
+  "test_cases": 272,
   "top_level": [
     {
       "name": "api",

@@ -118,7 +118,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify_all.ps1
 | 前端页面组件 | 14 | `frontend/src/views/*.vue` |
 | 前端路由条目 | 14 | `routes.ts` 中带 component 的项 |
 | 后端测试文件 | 39 | `tests/**/*.py` |
-| 后端测试函数 | 271 | `def test_*` 计数 |
+| 后端测试函数 | 272 | `def test_*` 计数 |
 <!-- END GENERATED:facts -->
 
 上述数字由 `scripts/gen_project_facts.py` 从源码统计，CI 会校验是否与代码一致（`docs-drift` job）。

@@ -74,7 +74,9 @@ def setup_test_db():
     if os.path.exists(db_path):
         try:
             os.remove(db_path)
-        except PermissionError:
+        except OSError:
+            # 删除临时库失败不应判定为测试失败：Windows 文件占用、沙箱只读/拦截删除
+            # （如 safe-delete 策略）都会抛 OSError。残留文件下次运行前会被 drop_all 覆盖。
             pass
 
 

@@ -81,3 +81,31 @@ def test_graph_nodes_bind_user_context():
 
     _bind_user_llm_context({"user_id": "u-graph"})
     assert lc.get_llm_user_context() == "u-graph"
+
+
+def test_singleton_service_does_not_leak_first_user_model(monkeypatch):
+    """服务是模块级单例，Agent 不能在 __init__ 里捕获客户端，否则首个用户的
+    模型配置会泄漏给后续所有用户（跨租户串号：B 的调用打到 A 的账号与额度上）。
+    """
+    import services.bug_service as bug_module
+    import services.llm_config_resolver as resolver
+
+    monkeypatch.setattr(
+        resolver,
+        "resolve_user_llm_settings",
+        lambda uid: _fake_resolved(uid) if uid else None,
+    )
+    monkeypatch.setattr(bug_module, "_bug_service", None)
+    monkeypatch.setattr(lc, "_llm_client", None)
+
+    service = bug_module.get_bug_service()  # 单例只构造一次
+
+    def model_for(user_id: str) -> str:
+        token = lc.set_llm_user_context(user_id)
+        try:
+            return service._correlator_agent._llm_client.model
+        finally:
+            lc.reset_llm_user_context(token)
+
+    assert model_for("userA") == "model-userA"
+    assert model_for("userB") == "model-userB"

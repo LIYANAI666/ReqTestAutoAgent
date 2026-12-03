@@ -33,7 +33,11 @@ class TestGeneratorAgent(BaseAgent):
             max_retries=3,
             timeout=180
         )
-        self._llm_client = get_llm_client(task="generation")
+
+    @property
+    def _llm_client(self):
+        """按调用时解析客户端：Service 为模块级单例，若在 __init__ 里捕获，会把首个请求用户的模型配置泄漏给后续所有用户"""
+        return get_llm_client(task="generation")
         self._prompt_manager = get_prompt_manager()
     
     def validate_input(self, input_data: Any) -> bool:

@@ -32,8 +32,12 @@ class BugCorrelatorAgent(BaseAgent):
             max_retries=3,
             timeout=120
         )
-        self._llm_client = get_llm_client()
         self._prompt_manager = get_prompt_manager()
+
+    @property
+    def _llm_client(self):
+        """按调用时解析客户端：Service 为模块级单例，若在 __init__ 里捕获，会把首个请求用户的模型配置泄漏给后续所有用户"""
+        return get_llm_client()
     
     def validate_input(self, input_data: Any) -> bool:
         """
@@ -602,9 +606,13 @@ class BugAnalyzerAgent(BaseAgent):
             max_retries=3,
             timeout=60
         )
-        self._llm_client = get_llm_client()
         self._prompt_manager = get_prompt_manager()
-    
+
+    @property
+    def _llm_client(self):
+        """按调用时解析客户端：Service 为模块级单例，若在 __init__ 里捕获，会把首个请求用户的模型配置泄漏给后续所有用户"""
+        return get_llm_client()
+
     def validate_input(self, input_data: Any) -> bool:
         """验证输入"""
         if isinstance(input_data, Bug):

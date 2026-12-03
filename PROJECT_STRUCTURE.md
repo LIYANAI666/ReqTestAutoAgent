@@ -123,7 +123,7 @@ ReqTestAutoAgent/
 | 前端页面组件 | 14 | `frontend/src/views/*.vue` |
 | 前端路由条目 | 14 | `routes.ts` 中带 component 的项 |
 | 后端测试文件 | 39 | `tests/**/*.py` |
-| 后端测试函数 | 271 | `def test_*` 计数 |
+| 后端测试函数 | 272 | `def test_*` 计数 |
 <!-- END GENERATED:facts -->
 
 当前后端测试基线：**276 passed / 1 skipped**（Python 3.10.11，`.venv310`，耗时约 99 秒）。
