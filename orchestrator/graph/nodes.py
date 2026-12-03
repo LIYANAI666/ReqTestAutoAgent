@@ -26,6 +26,7 @@ from orchestrator.graph.state import (
     normalize_mindmap,
 )
 from services.test_planning_service import build_test_plan, build_test_plan_from_hierarchy, validate_cases
+from utils.requirement_facts import build_fact_sheet, render_fact_block
 from services.workflow_service import WorkflowService
 from utils.logger import get_logger
 from utils.structured_output import generate_with_repair
@@ -53,6 +54,15 @@ def _bind_user_llm_context(state: Dict[str, Any]) -> None:
     user_id = state.get("user_id")
     if user_id:
         set_llm_user_context(user_id)
+
+
+def _fact_sheet(state: Dict[str, Any]) -> Dict[str, Any]:
+    """取当前任务的需求事实卡（带缓存，按批生成时不重复解析原文）"""
+    cached = state.get("fact_sheet")
+    if isinstance(cached, dict) and cached:
+        return cached
+    text = state.get("requirement_text") or ""
+    return build_fact_sheet(text) if text else {}
 
 
 def parse_sources(state: Dict[str, Any]) -> Dict[str, Any]:
@@ -477,6 +487,8 @@ CASE_PROMPT = """你是资深测试工程师。请为下面这批测试点设计
 测试点与建议方法：
 {points}
 
+{facts}
+
 要求：
 1. 每个测试点至少 1 条用例，严格覆盖所有测试点；
 2. 测试设计方法参考建议，但以能验证测试点为准；
@@ -497,8 +509,18 @@ JSON 结构：
 ]"""
 
 
-def generate_cases_via_llm(main: str, sub: str, points: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """单批生成（测试中可通过 monkeypatch 替换）"""
+def generate_cases_via_llm(
+    main: str,
+    sub: str,
+    points: List[Dict[str, Any]],
+    fact_block: str = "",
+) -> List[Dict[str, Any]]:
+    """单批生成（测试中可通过 monkeypatch 替换）
+
+    fact_block 为需求事实卡片段：把原文的参数与文案带进生成上下文，
+    避免模型只看到抽象测试点后用通用产品先验补齐（真实冒烟中表现为
+    「3950ms 七段动画」被写成「5 秒」、「20 秒罚时」等原文不存在的参数）。
+    """
     llm = get_llm_client(task="generation")
     point_lines = []
     for point in points:
@@ -507,7 +529,7 @@ def generate_cases_via_llm(main: str, sub: str, points: List[Dict[str, Any]]) ->
             f"- ID: {point['test_point_id']} | 测试点: {point['text']} | 优先级: {point['priority']} | 建议方法: {methods}"
         )
 
-    prompt = CASE_PROMPT.format(main=main, sub=sub, points="\n".join(point_lines))
+    prompt = CASE_PROMPT.format(main=main, sub=sub, points="\n".join(point_lines), facts=fact_block or "")
     result, metrics = generate_with_repair(llm.generate, prompt, CaseList)
     if result is None:
         logger.warning(
@@ -575,10 +597,11 @@ def generate_cases_by_subfunction(state: Dict[str, Any]) -> Dict[str, Any]:
     cases: List[Dict[str, Any]] = []
     errors: List[Dict[str, Any]] = []
     batches = _group_by_sub_function(plan)
+    fact_block = render_fact_block(_fact_sheet(state))
 
     for (main, sub), points in batches.items():
         try:
-            generated = generate_cases_via_llm(main, sub, points)
+            generated = generate_cases_via_llm(main, sub, points, fact_block)
         except Exception as exc:  # noqa: BLE001
             logger.error(f"[graph] 分批生成失败 [{main}/{sub}]: {exc}")
             errors.append({"node": "generate_cases_by_subfunction", "batch": f"{main}/{sub}", "reason": str(exc)})
@@ -615,12 +638,23 @@ def generate_cases_by_subfunction(state: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def validate_generated_cases(state: Dict[str, Any]) -> Dict[str, Any]:
-    """质量校验（P4-3）"""
+    """质量校验（P4-3）
+
+    除结构完整性外，再用需求事实卡核对「参数是否沿用原文」「是否引入原文没有的实体」，
+    把真实冒烟里 131 条全判有效、实际三成偏离的假绿灯堵上。
+    """
     started = time.time()
-    report = validate_cases(state.get("cases") or [], state.get("plan") or {})
+    facts = _fact_sheet(state)
+    report = validate_cases(
+        state.get("cases") or [],
+        state.get("plan") or {},
+        facts=facts,
+        requirement_text=state.get("requirement_text") or "",
+    )
 
     return {
         "validation": report,
+        "fact_sheet": facts,
         "missing_points": report["missing_test_points"],
         "stage": STAGE_PLANNING,
         "status": STATUS_RUNNING,
@@ -628,6 +662,8 @@ def validate_generated_cases(state: Dict[str, Any]) -> Dict[str, Any]:
             "total": report["total"],
             "invalid": report["invalid"],
             "coverage": report["coverage_ratio"],
+            "anchor_ratio": report.get("fidelity", {}).get("anchor_ratio"),
+            "gate": report.get("quality_gate", {}).get("passed"),
         })],
     }
 
@@ -653,7 +689,9 @@ def repair_missing_cases(state: Dict[str, Any]) -> Dict[str, Any]:
 
     for (main, sub), batch_points in batches.items():
         try:
-            generated = generate_cases_via_llm(main, sub, batch_points)
+            generated = generate_cases_via_llm(
+                main, sub, batch_points, render_fact_block(_fact_sheet(state))
+            )
         except Exception as exc:  # noqa: BLE001
             errors.append({"node": "repair_missing_cases", "batch": f"{main}/{sub}", "reason": str(exc)})
             continue

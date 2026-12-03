@@ -7,6 +7,8 @@
 import re
 from typing import Any, Dict, List, Optional
 
+from utils.requirement_facts import audit_cases, quality_gate
+
 # 测试设计方法：key → (中文名, 基准用例数, 选择理由)
 METHODS: Dict[str, Dict[str, Any]] = {
     "equivalence": {"label": "等价类划分", "base_count": 2, "reason": "覆盖有效与无效输入等价类"},
@@ -184,8 +186,18 @@ def _steps_of(case: Dict[str, Any]) -> List[str]:
     return []
 
 
-def validate_cases(cases: List[Dict[str, Any]], plan: Dict[str, Any]) -> Dict[str, Any]:
-    """6 项质量校验，返回可定位的问题清单"""
+def validate_cases(
+    cases: List[Dict[str, Any]],
+    plan: Dict[str, Any],
+    facts: Optional[Dict[str, Any]] = None,
+    requirement_text: str = "",
+) -> Dict[str, Any]:
+    """结构校验 + 需求一致性校验，返回可定位的问题清单
+
+    facts 为空时只做结构校验（保持旧行为）；传入事实卡后追加 fidelity 指标与
+    quality_gate，用于发现「参数被替换成近似值」「引入原文没有的实体」这类
+    结构完整但业务不可用的用例。
+    """
     issues: List[Dict[str, Any]] = []
     seen_titles: Dict[str, int] = {}
     covered: set = set()
@@ -251,7 +263,7 @@ def validate_cases(cases: List[Dict[str, Any]], plan: Dict[str, Any]) -> Dict[st
     coverage_ratio = (len(covered) / len(plan_points)) if plan_points else 0.0
     duplicate_count = sum(1 for issue in issues if any("重复" in p for p in issue["problems"]))
 
-    return {
+    report = {
         "total": len(cases),
         "valid": valid,
         "invalid": len(cases) - valid,
@@ -264,3 +276,32 @@ def validate_cases(cases: List[Dict[str, Any]], plan: Dict[str, Any]) -> Dict[st
         "missing_test_points": missing,
         "issues": issues,
     }
+
+    if facts:
+        fidelity = audit_cases(cases, facts, requirement_text)
+        report["fidelity"] = fidelity
+        report["quality_gate"] = quality_gate({**report, **fidelity})
+        # 一致性缺陷只作为提示项，不改变 valid 计数（避免误杀合法测试数据）；
+        # title 留空，避免被 persist_results 的「按标题过滤」误当成用例标题
+        if fidelity.get("fabricated_entity_cases"):
+            issues.append({
+                "case": "fidelity",
+                "kind": "疑似虚构实体",
+                "title": "",
+                "problems": [
+                    f"{item['case']}: 出现原文未定义的实体 {item['entities']}"
+                    for item in fidelity["fabricated_entity_cases"][:5]
+                ],
+            })
+        if fidelity.get("ungrounded_cases"):
+            issues.append({
+                "case": "fidelity",
+                "kind": "参数与原文不符",
+                "title": "",
+                "problems": [
+                    f"{item['case']}: 原文未出现的参数 {item['metrics'][:3]}"
+                    for item in fidelity["ungrounded_cases"][:5]
+                ],
+            })
+
+    return report

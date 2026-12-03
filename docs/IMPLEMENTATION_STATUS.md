@@ -38,7 +38,7 @@
 | 18 | 测试方法选择 | DONE（规则） | `test_method_engine.py`、`test_planning_service.py#L60-L127` | LangGraph P6 | 内存 | `tests/unit/test_test_planning.py` |
 | 19 | 动态用例数量规划 | DONE | `test_planning_service.py#L85-L127` | LangGraph P6 | 内存 | 同上 |
 | 20 | 分批生成用例 | DONE | `nodes.py#L393-L445` | LangGraph P7 | `workflow_test_cases` | `test_graph_workflow.py` |
-| 21 | 用例质量校验 | DONE | `nodes.py#L448-L463`、`test_planning_service.validate_cases` | LangGraph P8 | 内存 | `tests/unit/test_test_planning.py` |
+| 21 | 用例质量校验 | DONE（结构 + 需求一致性） | `nodes.validate_generated_cases`、`test_planning_service.validate_cases`；结构 6 项之外用 `utils/requirement_facts` 核对参数与实体：锚点覆盖、未锚定参数、虚构实体，输出 `fidelity` 与 `quality_gate` | LangGraph P8 | graph state（checkpoint 内） | `tests/unit/test_test_planning.py`、`tests/unit/test_requirement_facts.py` |
 | 22 | 定向补生成 | PARTIAL（1 轮、仅缺失点） | `nodes.py#L466-L499` | LangGraph P9 | — | 集成测试 |
 | 23 | 用例落库（V2 字段） | DONE | `services/testcase_persistence.py` 统一写入 `test_cases`（含追溯字段）；线性与 LangGraph 共用 | P10 / `workflow_service._replace_testcases` | `test_cases` | `test_p03_unified_cases.py`、`test_graph_workflow.py` |
 | 24 | 用例编号唯一性 | DONE | `testcase_persistence` 批次内重复编号自动改号；`test_id = 分析尾号-case_no` 跨分析唯一 | 生成/落库 | `test_cases.case_no/test_id` | `test_p03_unified_cases.py`、`test_p14_idempotent_cases.py` |
@@ -72,7 +72,7 @@
 | 50 | SSE 推送 | NOT_CONNECTED | `api/sse_stream.py` | 无路由引用 | 内存 | 无 |
 | 51 | Redis 缓存 | DONE（已合并为一套） | 仅保留 `utils/redis_cache.py`；`services/redis_cache.py` 已删除，用例库缓存失效改用 `get_redis().delete_pattern` | 多服务引用 | Redis（可选，不可用时降级内存） | 全量 pytest 通过 |
 | 52 | Alembic 迁移 | DONE | `migrations/versions/*` | 启动自动升级 | 全表 | 临时库实测成功 |
-| 53 | 后端测试基线 | DONE | `tests/` 41 文件 285 个测试函数（口径见 `docs/_baseline.json`） | `pytest` | — | **299 passed / 0 failed**（2026-12-03 实测，约 156s；含 DeepSeek 真实模型全链路冒烟通过） |
+| 53 | 后端测试基线 | DONE | `tests/` 42 文件 299 个测试函数（口径见 `docs/_baseline.json`） | `pytest` | — | **313 passed / 0 failed**（2026-12-03 实测，约 94s；含 DeepSeek 真实模型全链路冒烟通过） |
 | 54 | 前端构建/单测/Lint | DONE | `frontend/` | `npm run build/test` | — | 40 通过（新增 http/store/脑图适配器）/ eslint 0 / build 成功 |
 | 55 | E2E UI 冒烟 | UNVERIFIED | `tools/e2e/ui_smoke.py` | — | — | 未执行 |
 | 56 | Docker 一键部署 | PARTIAL（配置已对齐，未实机验证） | `docker-compose.yml` 收敛为 api+db+redis；`psycopg2-binary` 已补；env 统一 `LLM_*`；生产环境默认 SECRET_KEY 拒绝启动 | — | — | YAML 解析通过；容器启动 UNVERIFIED（本机无 Docker） |

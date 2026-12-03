@@ -67,7 +67,7 @@ def graph_service(tmp_path, monkeypatch):
     monkeypatch.setattr(
         graph_nodes,
         "generate_cases_via_llm",
-        lambda main, sub, points: [_case_for(points[0])],
+        lambda main, sub, points, fact_block="": [_case_for(points[0])],
     )
 
     return GraphWorkflowService(checkpoint_path=str(tmp_path / "checkpoints.db"))
@@ -156,7 +156,7 @@ def test_missing_point_triggers_single_repair_round(graph_service, monkeypatch):
 
     calls = {"count": 0}
 
-    def fake_generate(main, sub, points):
+    def fake_generate(main, sub, points, fact_block=""):
         calls["count"] += 1
         if calls["count"] == 1:
             return [_case_for(points[0])]
@@ -172,7 +172,7 @@ def test_missing_point_triggers_single_repair_round(graph_service, monkeypatch):
 
 
 def test_generation_failure_marks_failed_without_crash(graph_service, monkeypatch):
-    def boom(main, sub, points):
+    def boom(main, sub, points, fact_block=""):
         raise RuntimeError("未配置LLM API密钥")
 
     monkeypatch.setattr(graph_nodes, "generate_cases_via_llm", boom)

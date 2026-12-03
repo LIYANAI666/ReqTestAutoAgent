@@ -33,6 +33,7 @@ class WorkflowGraphState(TypedDict, total=False):
     summary: str
     test_points: List[Dict[str, Any]]
     requirement_facts: List[Dict[str, Any]]
+    fact_sheet: Dict[str, Any]
     requirement_analysis: Dict[str, Any]
     mindmap: Dict[str, Any]
     function_hierarchy: List[Dict[str, Any]]
