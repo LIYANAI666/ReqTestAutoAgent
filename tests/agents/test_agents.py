@@ -7,8 +7,9 @@ from unittest.mock import patch
 
 from agents.base import BaseAgent
 from agents.requirement.requirement_parser_agent import RequirementParserAgent
+from agents.requirement.deep_analyzer_agent import DeepAnalyzerAgent
 from agents.testcase.test_generator_agent import TestGeneratorAgent
-from agents.bug.bug_correlator_agent import BugCorrelatorAgent
+from agents.bug.bug_correlator_agent import BugCorrelatorAgent, BugAnalyzerAgent
 
 from core.models.requirement import Requirement, FunctionPoint
 from core.models.testcase import TestCase
@@ -185,3 +186,26 @@ class TestBugCorrelatorAgent:
             requirement.exception_scenarios
         )
 
+
+@pytest.mark.parametrize(
+    "agent_cls",
+    [
+        RequirementParserAgent,
+        DeepAnalyzerAgent,
+        TestGeneratorAgent,
+        BugCorrelatorAgent,
+        BugAnalyzerAgent,
+    ],
+)
+def test_agent_init_keeps_prompt_manager_and_lazy_client(agent_cls):
+    """回归：__init__ 必须持有 prompt_manager；LLM 客户端不得在 __init__ 里捕获。
+
+    客户端若在 __init__ 捕获，模块级单例服务会把首个请求用户的模型配置
+    泄漏给后续所有用户；前置的冒烟脚本曾因此报
+    "'RequirementParserAgent' object has no attribute '_prompt_manager'"。
+    """
+    agent = agent_cls()
+
+    assert agent._prompt_manager is not None
+    assert "_llm_client" not in vars(agent), "LLM 客户端必须按调用时解析，不能缓存在实例上"
+    assert agent._llm_client is not None
