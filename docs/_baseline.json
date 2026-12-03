@@ -1,0 +1,195 @@
+{
+  "generated_by": "scripts/gen_project_facts.py",
+  "python_modules": 216,
+  "api_route_modules": 10,
+  "api_endpoints": 107,
+  "db_tables": 24,
+  "migrations": 8,
+  "graph_nodes": 11,
+  "graph_node_names": [
+    "parse_sources",
+    "analyze_requirements",
+    "generate_test_points",
+    "human_review_interrupt",
+    "normalize_mindmap",
+    "analyze_function_hierarchy",
+    "plan_test_coverage",
+    "generate_cases_by_subfunction",
+    "validate_cases",
+    "repair_missing_cases",
+    "persist_results"
+  ],
+  "frontend_views": 14,
+  "frontend_routes": 14,
+  "test_files": 39,
+  "test_cases": 271,
+  "top_level": [
+    {
+      "name": "api",
+      "children": [
+        "routes/",
+        "v1/",
+        "README.md",
+        "__init__.py",
+        "dependencies.py",
+        "deps.py",
+        "…(+3 个文件)"
+      ]
+    },
+    {
+      "name": "services",
+      "children": [
+        "README.md",
+        "__init__.py",
+        "audit_service.py",
+        "auth_service.py",
+        "…(+20 个文件)"
+      ]
+    },
+    {
+      "name": "data",
+      "children": [
+        "bugs/",
+        "entities/",
+        "repositories/",
+        "requirements/",
+        "testcases/",
+        "vector_index/",
+        "README.md",
+        "__init__.py",
+        "database.py",
+        "schema.py",
+        "…(+1 个文件)"
+      ]
+    },
+    {
+      "name": "orchestrator",
+      "children": [
+        "api/",
+        "graph/",
+        "__init__.py"
+      ]
+    },
+    {
+      "name": "agents",
+      "children": [
+        "base/",
+        "bug/",
+        "bug_correlator/",
+        "change/",
+        "requirement/",
+        "requirement_parser/",
+        "test_generator/",
+        "testcase/",
+        "ui/",
+        "README.md",
+        "__init__.py",
+        "example_agent.py"
+      ]
+    },
+    {
+      "name": "integrations",
+      "children": [
+        "database/",
+        "llm/",
+        "notification/",
+        "test_platform/",
+        "vector_db/",
+        "vector_store/",
+        "README.md",
+        "__init__.py"
+      ]
+    },
+    {
+      "name": "core",
+      "children": [
+        "models/",
+        "repositories/",
+        "schemas/",
+        "services/",
+        "__init__.py"
+      ]
+    },
+    {
+      "name": "config",
+      "children": [
+        "env/",
+        "README.md",
+        "__init__.py",
+        "logging.yaml",
+        "prompts.yaml",
+        "…(+1 个文件)"
+      ]
+    },
+    {
+      "name": "utils",
+      "children": [
+        "document_parser/",
+        "ui_parser/",
+        "README.md",
+        "__init__.py",
+        "cache_decorator.py",
+        "captcha.py",
+        "…(+6 个文件)"
+      ]
+    },
+    {
+      "name": "migrations",
+      "children": [
+        "versions/",
+        "README",
+        "env.py",
+        "script.py.mako"
+      ]
+    },
+    {
+      "name": "tests",
+      "children": [
+        "agents/",
+        "api/",
+        "e2e/",
+        "integration/",
+        "unit/",
+        "__init__.py"
+      ]
+    },
+    {
+      "name": "tools",
+      "children": [
+        "e2e/"
+      ]
+    },
+    {
+      "name": "deploy",
+      "children": [
+        "_check.py",
+        "_check_deploy.py",
+        "_fix_cache.py",
+        "api_test.py",
+        "…(+8 个文件)"
+      ]
+    },
+    {
+      "name": "scripts",
+      "children": [
+        "check_doc_drift.py",
+        "check_pw2.py",
+        "check_user.py",
+        "ci_check.ps1",
+        "…(+39 个文件)"
+      ]
+    },
+    {
+      "name": "frontend",
+      "children": [
+        "e2e/",
+        "src/",
+        "README.md",
+        "eslint.config.js",
+        "index.html",
+        "playwright.config.ts",
+        "…(+2 个文件)"
+      ]
+    }
+  ]
+}

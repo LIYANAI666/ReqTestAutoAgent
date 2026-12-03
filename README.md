@@ -1,56 +1,137 @@
-# ReqTestAutoAgent V2 重构文档包
+# ReqTestAutoAgent
 
-本目录包含将初版 ReqTestAutoAgent 升级为需求驱动智能测试设计平台的设计资料。
+> 需求驱动的 AI 测试设计平台：把 PRD / 需求文档 / UI 原型喂进去，自动产出**测试点脑图 → 测试用例**，并落到可管理的用例库与执行批次中。
+>
+> 它做的是**测试设计**（测什么、怎么测），不是测试执行引擎（不驱动 Appium/Selenium 跑用例）。
 
-## 文件说明
+## 它解决什么问题
 
-- `docs/REQTESTAUTOAGENT_V2_ARCHITECTURE.md`：产品流程、目标架构、Agent 工作流、数据模型、动态测试用例规划、API、阶段计划和验收标准。
-- `docs/SIMPLE_MIND_MAP_INTEGRATION.md`：wanglin2/simple-mind-map 项目定位、结构、API、数据持久化方式及 Vue 3 集成方案。
-- `docs/CODEX_REFACTOR_PROMPT.md`：交给 Codex 的分阶段代码审计和重构执行提示词。
-- `docs/TREA_DEEPSEEK_V4_1_FLASH_PROMPT.md`：适配 Trea + DeepSeek-V4.1-Flash 的项目修改总提示词。
+测试设计最耗时的不是写用例，而是三件事：需求读完不知道漏了什么、用例数量拍脑袋定、写出来的用例没法评审。
 
-## 当前实施状态（2026-11-14）
+本项目的处理方式是把这个过程变成一条**可人工干预的流水线**：
 
-V2 重构的 P0–P5 阶段已完成，以下为与代码一致的现状：
+1. **解析需求** — 支持 PDF / Word / Markdown / UI 原型图，抽取结构化事实。
+2. **生成测试点脑图** — AI 输出功能层级树，**必须人工确认或编辑**才能继续（LangGraph interrupt）。
+3. **规则式规划** — 不靠模型拍数字。按关键词匹配测试设计方法（等价类 / 边界值 / 决策表 / 状态迁移 / 场景法 / 错误推测），再按优先级算用例数，单场景设上限。
+4. **分批生成 + 质量校验** — 按子功能分批调用模型，落库前做 6 项校验（字段完整、步骤可执行、预期可验证、标题去重、来源可追溯等），缺失点触发一轮定向补生成。
+5. **沉淀与复用** — 用例进库，支持版本快照、对比、回滚；套件编排；执行批次；JUnit XML 结果回导。
 
-| 阶段 | 状态 | 关键落地 |
+## 快速开始
+
+```bash
+# 依赖（Python 3.10）
+python -m venv .venv310
+.venv310/Scripts/pip install -r requirements.txt -r requirements-dev.txt
+
+# 配置
+cp .env.example .env      # 填入 LLM_API_KEY、LLM_BASE_URL、LLM_MODEL、SECRET_KEY
+
+# 后端：在仓库根目录执行（本项目是扁平单仓，没有 backend/ 目录）
+.venv310/Scripts/python -m uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
+
+# 前端
+cd frontend && npm install && npm run dev
+```
+
+- 数据库默认 `sqlite:///./data/reqtestagent.db`，通过 `DATABASE_URL` 可切 PostgreSQL / MySQL。
+- 应用启动时自动执行 `alembic upgrade head`，**不要再用 `create_all()`**；改表必须先写迁移。
+- 任何 OpenAI 兼容端点都能用（DashScope、DeepSeek、vLLM、Ollama 等）。Ollama 走内网地址需设 `ALLOW_PRIVATE_LLM_ENDPOINTS=true`。
+
+## 技术栈
+
+| 层 | 选型 |
+|---|---|
+| 后端 | FastAPI + SQLAlchemy 2.0 + Pydantic v2（扁平根级目录） |
+| AI | LangChain + LangGraph 1.x（11 节点，SQLite checkpointer）+ OpenAI 兼容客户端 |
+| 数据 | 默认 SQLite，可切 PostgreSQL / MySQL；Alembic 管理 8 个迁移 |
+| 缓存 / 检索 | Redis（可选，失败降级内存）、FAISS（可选） |
+| 前端 | Vue 3.5 + TypeScript + Element Plus + Pinia + Vite 6 + simple-mind-map |
+| 部署 | Docker 多阶段构建 + compose（api + db + redis） |
+
+## 测试与验证
+
+```bash
+# 后端
+.venv310/Scripts/python -m pytest tests -q
+
+# 前端
+cd frontend && npm run typecheck && npm run test && npm run build
+
+# 一键回归（pytest → typecheck → vitest → build → UI 冒烟）
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify_all.ps1
+```
+
+当前基线：**276 passed / 1 skipped**，覆盖率约 48%（`pytest.ini` 锁定下限 45%）。
+
+> Windows 下若用某些沙箱/安全软件运行，测试 teardown 删除 `test_api.db` 可能被拦截，
+> 表现为 1 个 error 或后续用例失败；用普通终端或 `CODEBUDDY_SAFE_DELETE_ENABLED=false` 可复现干净结果。
+
+## 当前现状与已知限制
+
+诚实说明，避免误判成熟度：
+
+| 项 | 状态 |
+|---|---|
+| 真实模型端到端联调 | **UNVERIFIED** — 仓库内无有效 Key；已用本地桩服务跑通全链路脚本 `scripts/smoke_real.py`，真实模型仍需一次带 Key 的验证 |
+| 主链路（需求→脑图→用例→落库） | DONE，276 条测试覆盖 |
+| JUnit 导入 / 批次执行 / 用例版本 | DONE |
+| `bugs` / `changes` / `ui-tests` / `deep-analysis` | NOT_CONNECTED — 代码完整但路由未接入导航，属"写了没用" |
+| 生产容器 | 与最新代码未同步，容器启动 UNVERIFIED |
+
+完整逐项状态见 [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md)。
+
+## 项目结构
+
+一级目录（完整目录树与模块说明见 [`PROJECT_STRUCTURE.md`](PROJECT_STRUCTURE.md)）：
+
+<!-- BEGIN GENERATED:topdirs -->
+| 目录 | 职责 |
+|---|---|
+| `api/` | HTTP 接口层：路由、请求/响应模型、鉴权中间件 |
+| `services/` | 业务逻辑：用例规划、脑图、执行批次、模型配置 |
+| `data/` | 数据访问：ORM 实体、仓储、迁移入口 |
+| `orchestrator/` | LangGraph 工作流建图与节点实现 |
+| `agents/` | 8 个 AI Agent（需求解析、用例生成、BUG 关联等） |
+| `integrations/` | 外部集成：LLM 客户端、向量检索 |
+| `core/` | 旧领域模型兼容层（新代码勿依赖） |
+| `config/` | 配置与提示词（settings / prompts.yaml） |
+| `utils/` | 工具：结构化输出、SSRF 防护、文档与原型解析 |
+| `migrations/` | Alembic 迁移版本 |
+| `tests/` | 后端测试（api / unit / integration / agents / e2e） |
+| `tools/` | UI 冒烟脚本 |
+| `deploy/` | 部署脚本与 systemd 配置 |
+| `scripts/` | 运维脚本、事实统计与漂移校验 |
+| `frontend/` | Vue 3 前端（页面 / 路由 / 状态 / i18n） |
+<!-- END GENERATED:topdirs -->
+
+## 事实统计
+
+<!-- BEGIN GENERATED:facts -->
+| 指标 | 实测值 | 口径 |
 |---|---|---|
-| P0 审计 | 已完成 | `docs/CODEBASE_AUDIT.md`、`docs/REFACTOR_GAP_ANALYSIS.md` |
-| P1 测试基线 | 已完成 | 测试可全量执行；修复 user_id 缺失、枚举/字段契约等真实缺陷 |
-| P1-5 追溯数据契约 | 已完成 | `mindmap_versions` 表、4 个追溯字段、幂等迁移脚本 |
-| P2 脑图 PoC | 已完成 | simple-mind-map 0.14.0-fix.3（MIT），`/mindmap-poc` |
-| P3 LangGraph 工作流 | 已完成 | `orchestrator/graph/`、`/api/v1/workflow/graph/*`、SQLite checkpointer |
-| P4 规划与生成 | 已完成 | `services/test_planning_service.py`、分批生成、6 项校验、用例 CRUD |
-| P5 Alembic 基座 | 已完成 | `migrations/env.py` 对齐真实 ORM，基线迁移，全新库与 ORM 结构一致 |
+| Python 模块数 | 216 | 排除 .venv / node_modules / __pycache__ |
+| API 路由模块 | 10 | `api/routes/*.py` |
+| API 端点数 | 107 | `@router.get/post/put/delete/patch` |
+| 数据表数量 | 24 | `data/entities/*.py` 的 `__tablename__` |
+| Alembic 迁移版本 | 8 | `migrations/versions/*.py` |
+| LangGraph 节点数 | 11 | `orchestrator/graph/graph.py` 的 `add_node` |
+| 前端页面组件 | 14 | `frontend/src/views/*.vue` |
+| 前端路由条目 | 14 | `routes.ts` 中带 component 的项 |
+| 后端测试文件 | 39 | `tests/**/*.py` |
+| 后端测试函数 | 271 | `def test_*` 计数 |
+<!-- END GENERATED:facts -->
 
-验证基线：后端 `pytest` **148 passed / 3 skipped**（Python 3.10.11，`.venv310`），前端 `vue-tsc` + `vite build` 通过。
+上述数字由 `scripts/gen_project_facts.py` 从源码统计，CI 会校验是否与代码一致（`docs-drift` job）。
 
-新增页面：`/mindmap-review`（需求转用例）、`/workflow-cases`（AI 生成用例）。
+## 文档索引
 
-尚未完成：真实 `LLM_API_KEY` 未配置，模型链路未联调；生产容器未同步本轮代码。
-
-启动方式已改为「迁移先行」：应用启动时通过 `data/schema.py` 执行 `alembic upgrade head`，不再使用 `create_all()`。
-
-## 开发环境与测试命令（2026-11-20）
-
-- 后端：`.venv310`（Python 3.10.11），`pytest` 基线 **190 passed / 3 skipped**，覆盖率 45%。
-- 前端：`npm run typecheck`、`npm run lint`（ESLint 9 扁平配置）、`npm run test`（Vitest + jsdom，28 条）、`npm run build`。
-- 一键回归：`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify_all.ps1`，依次执行 pytest → typecheck → vitest → build → UI 冒烟。
-- UI 冒烟：`tools\e2e\run_ui_smoke.ps1`（自动起停前后端，11 个页面截图与断言），依赖 `.venv310` 中的 `playwright==1.40.0` 与 Chromium。
-- 环境变更：`playwright 1.40.0` 固定 `greenlet==3.0.1`，会覆盖原有 3.5.6，仅影响开发环境，已回归通过。
-- 前端依赖：ESLint 9 扁平配置使用 `typescript-eslint` + `eslint-plugin-vue`；Element Plus 通过 `unplugin-vue-components` + `unplugin-element-plus` 按需引入（样式仍加载全量 `index.css`），构建产物已拆分，无 900kB 单包。
-
-## 推荐使用方式
-
-1. 将 `docs/` 目录放入现有项目根目录。
-2. 先让 Codex/Trea 只做代码审计，生成 `CODEBASE_AUDIT.md` 和 `REFACTOR_GAP_ANALYSIS.md`。
-3. 人工确认数据库、依赖、接口兼容和阶段计划。
-4. 先完成 simple-mind-map 的 Vue 3 PoC。
-5. 再做思维导图领域模型、版本保存和 LangGraph 人工审核工作流。
-6. 最后实现测试规划、分批用例生成和质量校验。
-
-> 上述步骤为立项时的计划顺序，实际执行结果见上表。
-
-## 重要说明
-
-这些文档是基于用户提供的初版 README 和讨论形成的目标设计，并非对完整源码的审计结论。执行代码修改前必须检查真实仓库。任何与现有代码冲突的内容都要先记录差异，不能盲目覆盖。
+| 文档 | 性质 | 说明 |
+|---|---|---|
+| [`PROJECT_STRUCTURE.md`](PROJECT_STRUCTURE.md) | **当前事实** | 目录结构、模块职责、技术栈、改动落点 |
+| [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md) | **当前事实** | 逐项功能状态（六态标注）+ 证据 |
+| [`docs/ARCHITECTURE_AND_CALL_CHAIN.md`](docs/ARCHITECTURE_AND_CALL_CHAIN.md) | 当前事实 | 一次请求的完整调用链 |
+| [`DEPLOY.md`](DEPLOY.md) | 当前事实 | 部署步骤 |
+| [`docs/DOC_DRIFT_REPORT.md`](docs/DOC_DRIFT_REPORT.md) | 治理记录 | 文档与代码漂移的盘点、修复与防复发机制 |
+| [`docs/CODEBASE_AUDIT.md`](docs/CODEBASE_AUDIT.md)、`docs/audit/*` | 历史快照（2026-11-23） | 只读审计记录，不作为当前事实 |
+| [`docs/V2_REFACTOR_LOG.md`](docs/V2_REFACTOR_LOG.md) | 历史归档 | V2 重构阶段与当时基线 |
+| [`docs/interview_qa/`](docs/interview_qa/)、[`docs/learning_guide/`](docs/learning_guide/) | 学习材料 | 面试题与源码讲解，允许讨论未采用的方案 |

@@ -49,6 +49,10 @@ logs/
 # Generated UI evidence (regenerate via tools/e2e/run_ui_smoke.ps1)
 screenshots/
 
+# Smoke run artifacts (scripts/smoke_real.py)
+data/smoke_report_*.json
+data/smoke_server_*.log
+
 # Data
 data/requirements/raw/*
 data/requirements/parsed/*
@@ -117,7 +121,9 @@ scripts/configure_docker.py
 scripts/direct_deploy.py
 scripts/fix_all_imports.py
 scripts/fix_and_restart.py
-scripts/fix_langchain.pydocs/learning_guide/ 
-docs/learning_guide/ 
-docs/
+scripts/fix_langchain.py
+
+# Docs: 文档必须入库（否则 CI 的 docs-drift 与所有文档索引都会失效）
+# 只忽略每次运行生成、带时间戳的验证报告
+docs/test_verification_report_*.md
 

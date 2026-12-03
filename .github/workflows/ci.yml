@@ -166,3 +166,26 @@ jobs:
           alembic -x db_url="$DB_URL" upgrade head
           alembic -x db_url="$DB_URL" upgrade head
           alembic -x db_url="$DB_URL" current
+
+  docs-drift:
+    name: Docs drift check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      # 纯标准库脚本，无需安装依赖
+      - name: Verify docs match source
+        run: python scripts/check_doc_drift.py --verbose
+
+      - name: How to fix
+        if: failure()
+        run: |
+          echo "::error::文档与源码不一致。修复方式："
+          echo "::error::1) 本地执行 python scripts/gen_project_facts.py --write"
+          echo "::error::2) 按报错提示修正文档中失效的路径"
+          echo "::error::3) 提交文档变更"
