@@ -7,7 +7,7 @@ from fastapi import Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from data import get_database, UnitOfWork, RepositoryFactory
-from services import get_requirement_service, get_testcase_service, get_bug_service, get_change_detection_service
+from services import get_requirement_service, get_testcase_service, get_bug_service
 from integrations.vector_store import get_vector_store_manager
 from utils.logger import get_logger
 
@@ -117,16 +117,6 @@ def get_b_service():
         BUG服务
     """
     return get_bug_service()
-
-
-def get_change_service():
-    """
-    获取变更检测服务
-    
-    Returns:
-        变更检测服务
-    """
-    return get_change_detection_service()
 
 
 class PaginationParams:

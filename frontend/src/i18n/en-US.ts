@@ -857,6 +857,19 @@ const enUS: Record<string, string> = {
   'testRuns.status.passed': 'Passed',
   'testRuns.status.failed': 'Failed',
   'testRuns.status.blocked': 'Blocked',
+
+  'bugs.cardTitle': 'Historical Defect Correlation',
+  'bugs.cardSubtitle': 'Correlate past defects to surface exception scenarios and risks',
+  'bugs.correlate': 'Correlate',
+  'bugs.correlateDone': 'Correlation finished',
+  'bugs.correlateFailed': 'Correlation failed. Check model configuration and retry.',
+  'bugs.needAnalysis': 'Select a requirement analysis record first.',
+  'bugs.pickHistory': 'Pick past defects to include (optional)',
+  'bugs.noHistory': 'No past defects in this project. Correlation can run on the requirement alone.',
+  'bugs.similarCount': 'Similar defects',
+  'bugs.exceptionCount': 'Exception cases',
+  'bugs.riskLevel': 'Risk level',
+  'bugs.exceptionCases': 'Exception scenarios',
 };
 
 export default enUS;

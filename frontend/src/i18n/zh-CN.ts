@@ -850,6 +850,19 @@ const zhCN: Record<string, string> = {
   'testRuns.status.passed': '通过',
   'testRuns.status.failed': '失败',
   'testRuns.status.blocked': '阻塞',
+
+  'bugs.cardTitle': '历史缺陷关联',
+  'bugs.cardSubtitle': '关联历史 BUG，补充异常测试场景与风险提示',
+  'bugs.correlate': '关联历史缺陷',
+  'bugs.correlateDone': '关联完成',
+  'bugs.correlateFailed': '关联失败，请检查模型配置后重试',
+  'bugs.needAnalysis': '请先在上方选择一条需求分析记录。',
+  'bugs.pickHistory': '选择要参与关联的历史 BUG（可不选，直接按需求分析）',
+  'bugs.noHistory': '当前项目暂无历史 BUG，可直接按需求分析生成异常场景。',
+  'bugs.similarCount': '相似缺陷',
+  'bugs.exceptionCount': '异常用例',
+  'bugs.riskLevel': '风险等级',
+  'bugs.exceptionCases': '异常测试场景',
 };
 
 export default zhCN;

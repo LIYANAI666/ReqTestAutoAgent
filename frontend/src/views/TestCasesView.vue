@@ -11,6 +11,7 @@ import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete, Download, MagicStick, Plus, Search, Upload } from '@element-plus/icons-vue'
 import AppCard from '@/components/ui/AppCard.vue'
+import BugCorrelationCard from '@/components/BugCorrelationCard.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
@@ -965,7 +966,7 @@ onMounted(async () => {
     </el-dialog>
 
     <!-- AI 生成 -->
-    <el-dialog v-model="aiVisible" :title="t('cases.aiTitle')" width="560px" align-center>
+    <el-dialog v-model="aiVisible" :title="t('cases.aiTitle')" width="720px" align-center>
       <p class="dialog-hint">{{ t('cases.aiHint') }}</p>
 
       <p v-if="aiAnalyses.length === 0" class="dialog-warn">{{ t('cases.aiNoAnalysis') }}</p>
@@ -982,6 +983,8 @@ onMounted(async () => {
           </el-select>
         </el-form-item>
       </el-form>
+
+      <BugCorrelationCard :analysis-id="aiAnalysisId" :project-id="projectId" />
 
       <p v-if="aiError" class="dialog-error">{{ aiError }}</p>
 

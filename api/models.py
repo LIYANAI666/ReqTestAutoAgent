@@ -4,7 +4,7 @@ API请求和响应模型
 """
 from typing import Any, Dict, List, Optional
 from datetime import datetime
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 # ============ 基础模型 ============
@@ -245,8 +245,18 @@ class BugCreateRequest(BaseModel):
 
 class BugCorrelateRequest(BaseModel):
     """BUG关联请求"""
-    requirement_id: str = Field(..., description="需求ID")
+    requirement_id: Optional[str] = Field(default=None, description="需求ID")
+    analysis_id: Optional[str] = Field(
+        default=None,
+        description="需求分析ID（来自 workflow_analyses）；主流程未创建 requirements 记录时用它定位需求",
+    )
     historical_bug_ids: List[str] = Field(default=[], description="历史BUG ID列表")
+
+    @model_validator(mode="after")
+    def _require_requirement_reference(self):
+        if not self.requirement_id and not self.analysis_id:
+            raise ValueError("requirement_id 与 analysis_id 至少提供一个")
+        return self
 
 
 class BugCorrelateResponse(BaseModel):
@@ -398,35 +408,3 @@ class HealthCheckResponse(BaseModel):
     vector_store: str = Field(description="向量存储状态: healthy/unhealthy")
     llm: str = Field(default="healthy", description="LLM状态: healthy/not_configured/unhealthy")
     timestamp: datetime = Field(description="检查时间戳")
-
-
-# ============ 变更检测相关模型 ============
-
-class ChangeDetectionRequest(BaseModel):
-    """变更检测请求"""
-    requirement_id: str = Field(..., description="需求ID")
-    new_content: Optional[str] = Field(None, description="新的需求内容")
-    new_version: Optional[str] = Field(None, description="新版本号")
-
-
-class ChangeDetectionResponse(BaseModel):
-    """变更检测响应"""
-    requirement_id: str
-    changes: List[Dict[str, Any]]
-    affected_test_cases: List[str]
-    impact_analysis: Dict[str, Any]
-    metrics: Dict[str, Any]
-
-
-class ChangeReportResponse(BaseModel):
-    """变更报告响应"""
-    requirement_id: str
-    requirement_title: str
-    project_id: Optional[str]
-    module: Optional[str]
-    report_generated_at: str
-    overall_impact: str
-    change_summary: Dict[str, Any]
-    changes: List[Dict[str, Any]]
-    impact_details: List[Dict[str, Any]]
-    affected_test_cases: List[Dict[str, Any]]

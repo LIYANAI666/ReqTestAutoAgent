@@ -2,6 +2,8 @@
 BUG API路由
 提供BUG相关的RESTful接口
 """
+
+import json
 from typing import Optional
 from uuid import uuid4
 
@@ -47,6 +49,72 @@ def convert_to_response(model: BugModel) -> BugResponse:
         created_at=model.created_at.isoformat() if model.created_at else None,
         updated_at=model.updated_at.isoformat() if model.updated_at else None
     )
+
+
+def _analysis_to_requirement_text(row) -> str:
+    """把需求分析记录还原成可供解析的需求文本。
+
+    主流程（上传 → 分析 → 脑图 → 用例）不会创建 ``requirements`` 记录，
+    需求事实只落在 ``workflow_analyses`` 里，因此关联历史 BUG 时改为从分析记录取料。
+    """
+    parts: list[str] = []
+    if row.source_name:
+        parts.append(f"需求名称：{row.source_name}")
+    if row.summary:
+        parts.append(f"需求摘要：{row.summary}")
+    if row.requirement_analysis:
+        parts.append(
+            "结构化需求事实：" + json.dumps(row.requirement_analysis, ensure_ascii=False)
+        )
+    if row.function_hierarchy:
+        parts.append("功能层级：" + json.dumps(row.function_hierarchy, ensure_ascii=False))
+    if row.test_points_data:
+        parts.append("测试点：" + json.dumps(row.test_points_data, ensure_ascii=False))
+    return "\n".join(parts)
+
+
+def _resolve_requirement(request: BugCorrelateRequest, user_id: str):
+    """按 requirement_id 优先、analysis_id 兜底解析出需求对象；解析不出返回 None。"""
+    from data import RequirementModel, get_database
+
+    text: Optional[str] = None
+    db = get_database().get_session()
+    try:
+        if request.requirement_id:
+            req_model = (
+                db.query(RequirementModel)
+                .filter(
+                    RequirementModel.requirement_id == request.requirement_id,
+                    RequirementModel.user_id == user_id,
+                )
+                .first()
+            )
+            if req_model:
+                text = req_model.content
+
+        if text is None and request.analysis_id:
+            from data.entities.workflow_entity import WorkflowAnalysisEntity
+
+            row = (
+                db.query(WorkflowAnalysisEntity)
+                .filter(
+                    WorkflowAnalysisEntity.analysis_id == request.analysis_id,
+                    WorkflowAnalysisEntity.user_id == user_id,
+                )
+                .first()
+            )
+            if row:
+                text = _analysis_to_requirement_text(row)
+    finally:
+        db.close()
+
+    if not text:
+        return None
+
+    from services import get_requirement_service
+
+    result = get_requirement_service().parse_requirement(text=text)
+    return result.get("requirement")
 
 
 @router.post("/", response_model=BaseResponse)
@@ -118,25 +186,7 @@ async def correlate_bugs(
         关联结果
     """
     try:
-        # 获取需求
-        from data import RequirementModel, get_database
-        db = get_database().get_session()
-        
-        requirement = None
-        try:
-            req_model = db.query(RequirementModel).filter(
-                RequirementModel.requirement_id == request.requirement_id,
-                RequirementModel.user_id == user_id
-            ).first()
-            
-            if req_model:
-                from services import get_requirement_service
-                req_service = get_requirement_service()
-                result = req_service.parse_requirement(text=req_model.content)
-                requirement = result.get("requirement")
-        finally:
-            db.close()
-        
+        requirement = _resolve_requirement(request, user_id)
         if not requirement:
             raise HTTPException(status_code=404, detail="需求不存在")
         
