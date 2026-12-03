@@ -109,7 +109,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify_all.ps1
 <!-- BEGIN GENERATED:facts -->
 | 指标 | 实测值 | 口径 |
 |---|---|---|
-| Python 模块数 | 190 | 排除 .venv / node_modules / __pycache__ |
+| Python 模块数 | 192 | 排除 .venv / node_modules / __pycache__ |
 | API 路由模块 | 10 | `api/routes/*.py` |
 | API 端点数 | 107 | `@router.get/post/put/delete/patch` |
 | 数据表数量 | 24 | `data/entities/*.py` 的 `__tablename__` |
@@ -117,8 +117,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify_all.ps1
 | LangGraph 节点数 | 11 | `orchestrator/graph/graph.py` 的 `add_node` |
 | 前端页面组件 | 14 | `frontend/src/views/*.vue` |
 | 前端路由条目 | 14 | `routes.ts` 中带 component 的项 |
-| 后端测试文件 | 39 | `tests/**/*.py` |
-| 后端测试函数 | 273 | `def test_*` 计数 |
+| 后端测试文件 | 41 | `tests/**/*.py` |
+| 后端测试函数 | 285 | `def test_*` 计数 |
 <!-- END GENERATED:facts -->
 
 上述数字由 `scripts/gen_project_facts.py` 从源码统计，CI 会校验是否与代码一致（`docs-drift` job）。

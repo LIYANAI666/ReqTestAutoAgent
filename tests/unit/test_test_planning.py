@@ -106,3 +106,71 @@ def test_validate_rejects_unverifiable_expected_result():
     plan = build_test_plan(_root(), "MV-1")
     report = validate_cases([_case(expected_result="正确")], plan)
     assert report["invalid"] == 1
+
+
+# ==================== 回归：脑图节点真实字段是 label，不是 text ====================
+
+def _root_with_label():
+    """与 WorkflowService._normalize_node 输出保持一致的真实结构（用 label）"""
+    return {
+        "node_id": "root",
+        "node_type": "root",
+        "label": "优惠券中心",
+        "priority": "P0",
+        "children": [
+            {
+                "node_id": "mf-1",
+                "node_type": "main_function",
+                "label": "下单使用",
+                "priority": "P0",
+                "children": [
+                    {
+                        "node_id": "sf-1",
+                        "node_type": "sub_function",
+                        "label": "用券限制",
+                        "priority": "P0",
+                        "children": [
+                            {
+                                "node_id": "tp-1",
+                                "node_type": "test_point",
+                                "label": "同一订单只能使用1张券",
+                                "priority": "P0",
+                                "description": "多张券不可叠加",
+                            }
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+
+
+def test_collect_test_points_reads_label():
+    """回归：真实脑图节点只有 label，测试点文本不能为空
+
+    缺陷表现：text 恒为空 → 生成阶段所有用例标题退化为
+    「【阻塞】<node_id>：测试点描述为空导致无法生成业务用例」。
+    """
+    points = collect_test_points(_root_with_label())
+
+    assert len(points) == 1
+    assert points[0]["text"] == "同一订单只能使用1张券"
+    assert points[0]["path"] == ["优惠券中心", "下单使用", "用券限制", "同一订单只能使用1张券"]
+
+
+def test_build_test_plan_from_label_root_has_scenarios():
+    plan = build_test_plan(_root_with_label())
+
+    assert plan["total_test_points"] == 1
+    assert plan["total_estimated_cases"] > 0
+    scenario = plan["test_points"][0]["scenarios"][0]
+    assert "同一订单只能使用1张券" in scenario["basis"]
+
+
+def test_node_text_prefers_text_then_label():
+    from services.test_planning_service import node_text
+
+    assert node_text({"text": "A", "label": "B"}) == "A"
+    assert node_text({"label": "B"}) == "B"
+    assert node_text({"description": "C"}) == "C"
+    assert node_text({}) == ""

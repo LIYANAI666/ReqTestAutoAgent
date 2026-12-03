@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/gen_project_facts.py",
-  "python_modules": 190,
+  "python_modules": 192,
   "api_route_modules": 10,
   "api_endpoints": 107,
   "db_tables": 24,
@@ -21,8 +21,8 @@
   ],
   "frontend_views": 14,
   "frontend_routes": 14,
-  "test_files": 39,
-  "test_cases": 273,
+  "test_files": 41,
+  "test_cases": 285,
   "top_level": [
     {
       "name": "api",

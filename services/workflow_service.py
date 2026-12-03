@@ -448,7 +448,9 @@ class WorkflowService:
         mind_map = self._build_mindmap_from_llm(
             analysis_id,
             analysis.get("source_name", "需求"),
-            analysis.get("test_points", []),
+            # 注意：实体列名是 test_points_data，to_dict() 也用它；
+            # 曾误读 test_points 导致脑图永远只有根节点（真实模型下才会暴露）
+            self._analysis_test_points(analysis),
             user_id,
         )
         self._save_mindmap_entity(analysis_id, user_id, mind_map)
@@ -717,6 +719,20 @@ class WorkflowService:
                 ))
         logger.info(f"思维导图已保存: {analysis_id}, map_id={map_id}")
 
+    @staticmethod
+    def _analysis_test_points(analysis: Dict[str, Any]) -> List[Any]:
+        """统一读取分析记录里的测试点。
+
+        实体列名为 test_points_data（to_dict 也输出该键），历史代码多处误读
+        test_points，取到 None 后静默退化为空列表——表现为脑图只剩根节点。
+        """
+        if not isinstance(analysis, dict):
+            return []
+        points = analysis.get("test_points_data")
+        if points is None:
+            points = analysis.get("test_points")
+        return points or []
+
     def _get_analysis(self, analysis_id: str, user_id: str) -> Optional[Dict[str, Any]]:
         from data import session_scope
         from data.entities.workflow_entity import WorkflowAnalysisEntity
@@ -739,7 +755,7 @@ class WorkflowService:
             return {}
 
         summary = str(analysis.get("summary") or "").strip()
-        test_points = analysis.get("test_points") or []
+        test_points = self._analysis_test_points(analysis)
         if not summary and not test_points:
             return {}
 

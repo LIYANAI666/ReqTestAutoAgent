@@ -262,6 +262,18 @@ def main() -> int:
             if complete_count != len(items):
                 fail(f"有 {len(items) - complete_count} 条用例缺少追溯字段/步骤/预期结果")
 
+            # 占位用例检测：测试点文本/描述缺失时，模型会返回「【阻塞】<id>：测试点描述为空」
+            # 这类用例字段齐全、能通过上面的完整性校验，但业务上完全不可用，
+            # 若不拦截会把「脑图字段读错」这类缺陷判成 PASS。
+            placeholders = [
+                case for case in items
+                if "【阻塞】" in str(case.get("title") or "")
+                or "测试点描述为空" in str(case.get("title") or "")
+            ]
+            if placeholders:
+                fail(f"{len(placeholders)}/{len(items)} 条用例是占位用例（标题含【阻塞】/描述为空），"
+                     f"说明送进生成器的测试点文本为空：{placeholders[0].get('title')}")
+
             plan = final.get("plan_summary") or {}
             validation = final.get("validation") or {}
             log(f"规划：测试点 {plan.get('total_test_points')} 预估 {plan.get('total_estimated_cases')} 条；"

@@ -12,6 +12,7 @@ from langgraph.types import interrupt
 
 from integrations.llm import get_llm_client
 
+from services.test_planning_service import node_text
 from orchestrator.graph.state import (
     STAGE_ANALYZING,
     STAGE_COMPLETED,
@@ -309,7 +310,8 @@ def _children_of(node: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 def _node_text(node: Dict[str, Any]) -> str:
-    return str(node.get("text") or "").strip()
+    # 脑图节点字段是 label，直接用 node.get("text") 会恒为空
+    return node_text(node)
 
 
 def _node_id(node: Dict[str, Any]) -> str:
@@ -732,6 +734,7 @@ def _save_cases(
     project_id: Optional[str] = None,
     requirement_id: Optional[str] = None,
     task_id: str = "",
+    replace: bool = False,
 ) -> int:
     from data import session_scope
     from services.testcase_persistence import persist_generated_cases
@@ -744,6 +747,6 @@ def _save_cases(
             user_id=user_id,
             project_id=project_id,
             requirement_id=requirement_id,
-            replace=False,
+            replace=replace,
             task_id=task_id,
         )

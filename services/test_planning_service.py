@@ -30,6 +30,20 @@ METHOD_RULES = [
 MAX_CASES_PER_SCENARIO = 6
 
 
+def node_text(node: Dict[str, Any]) -> str:
+    """读取脑图节点文本。
+
+    脑图节点的正文字段是 label（见 WorkflowService._normalize_node 与前端编辑器），
+    而规划/层级代码历史上读的是 text。两者不一致时 text 恒为空，
+    表现为所有测试点文本为空、用例标题退化为「【阻塞】<node_id>：测试点描述为空」。
+    """
+    for key in ("text", "label", "description"):
+        value = str(node.get(key) or "").strip()
+        if value:
+            return value
+    return ""
+
+
 def _priority_of(node: Dict[str, Any]) -> str:
     priority = str(node.get("priority") or "P1").upper()
     return priority if priority in ("P0", "P1", "P2", "P3") else "P1"
@@ -42,7 +56,7 @@ def collect_test_points(root: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
         return points
 
     def walk(node: Dict[str, Any], path: List[str], level: int) -> None:
-        text = str(node.get("text") or "").strip()
+        text = node_text(node)
         children = node.get("children") or []
         node_type = node.get("node_type", "")
 
@@ -59,7 +73,7 @@ def collect_test_points(root: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
         for child in children:
             if not isinstance(child, dict):
                 continue
-            main = str(child.get("text") or "").strip()
+            main = node_text(child)
             walk(child, path + [text] if text else path, level + 1)
 
     walk(root, [], 0)
@@ -104,7 +118,7 @@ def build_test_plan_from_hierarchy(
             for point in sub.get("test_points") or []:
                 if not isinstance(point, dict) or not point.get("test_point_id"):
                     continue
-                text = str(point.get("text") or "").strip()
+                text = node_text(point)
                 points.append({
                     "test_point_id": str(point["test_point_id"]),
                     "text": text,
