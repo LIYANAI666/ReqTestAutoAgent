@@ -7,8 +7,17 @@ from integrations.llm.prompts import PromptManager
 def test_builtin_templates_registered():
     manager = PromptManager(enabled=False)
     names = manager.list_templates()
-    assert "requirement_analysis" in names
-    assert len(names) >= 10
+    # 断言代码真实引用的模板都在（不用魔法数字，避免删模板时测试假失败）
+    required = {
+        "requirement_analysis",
+        "requirement_summary",
+        "testcase_generation",
+        "bug_similarity_search",
+        "bug_analysis",
+        "equivalence_class_generation",
+        "scenario_test_generation",
+    }
+    assert required <= set(names)
     assert all(manager.get_version(name) == 1 for name in names)
     assert all(manager.get_source(name) == "builtin" for name in names)
 

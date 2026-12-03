@@ -84,26 +84,6 @@ class ChainFactory:
         logger.info("创建BUG分析Chain成功")
         return chain
     
-    def create_change_detection_chain(self) -> LLMChain:
-        """
-        创建变更检测Chain
-        
-        Returns:
-            LLMChain实例
-        """
-        template = self._prompt_manager.get("change_detection")
-        if not template:
-            raise ValueError("找不到change_detection模板")
-        
-        chain = self._llm_client.create_chain(
-            prompt_template=template,
-            output_key="change_detection"
-        )
-        
-        self._chains["change_detection"] = chain
-        logger.info("创建变更检测Chain成功")
-        return chain
-    
     def get_chain(self, name: str) -> Optional[LLMChain]:
         """
         获取Chain实例
@@ -137,8 +117,6 @@ class ChainFactory:
             return self.create_testcase_generation_chain()
         elif name == "bug_analysis":
             return self.create_bug_analysis_chain()
-        elif name == "change_detection":
-            return self.create_change_detection_chain()
         else:
             raise ValueError(f"未知的Chain名称: {name}")
 

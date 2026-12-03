@@ -32,17 +32,6 @@ bug_similarity_search:
     \            \"similarity_reasons\": [\"相似原因1\", \"相似原因2\"],\n            \"lessons_learned\"\
     : \"从这个BUG学到的经验\"\n        }}\n    ]\n}}\n\n只输出JSON。"
   version: 1
-change_detection:
-  input_variables:
-  - new_requirement
-  - original_requirement
-  template: "你是一个专业的需求分析师。请比较两个需求文档的差异。\n\n原需求：\n{original_requirement}\n\n新需求：\n\
-    {new_requirement}\n\n请按以下JSON格式输出变更分析：\n{{\n    \"changes\": [\n        {{\n \
-    \           \"change_type\": \"新增/修改/删除\",\n            \"element\": \"变更的元素\"\
-    ,\n            \"old_value\": \"旧值（如适用）\",\n            \"new_value\": \"新值（如适用）\"\
-    ,\n            \"impact\": \"影响分析\"\n        }}\n    ],\n    \"affected_test_cases\"\
-    : [\"需要更新的用例ID或类型\"],\n    \"risk_level\": \"高/中/低\"\n}}\n\n只输出JSON。"
-  version: 1
 equivalence_class_generation:
   input_variables:
   - constraints

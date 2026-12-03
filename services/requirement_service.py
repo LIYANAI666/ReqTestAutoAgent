@@ -151,43 +151,6 @@ class RequirementService:
             logger.warning(f"生成向量失败: {str(e)}")
             return []
     
-    def compare_requirements(
-        self,
-        req1: Requirement,
-        req2: Requirement
-    ) -> Dict[str, Any]:
-        """
-        比较两个需求的差异
-        
-        Args:
-            req1: 需求1
-            req2: 需求2
-        
-        Returns:
-            差异分析结果
-        """
-        from integrations.llm import get_llm_client, get_prompt_manager
-        
-        prompt_manager = get_prompt_manager()
-        llm_client = get_llm_client()
-        
-        template = prompt_manager.get("change_detection")
-        
-        if template:
-            formatted = template.format(
-                original_requirement=req1.content,
-                new_requirement=req2.content
-            )
-            result = llm_client.generate(formatted)
-            
-            import json
-            try:
-                return json.loads(result)
-            except json.JSONDecodeError:
-                return {"raw_result": result}
-        else:
-            return {"error": "模板不存在"}
-    
     def _convert_to_domain(self, model) -> Requirement:
         """
         将数据库模型转换为领域模型

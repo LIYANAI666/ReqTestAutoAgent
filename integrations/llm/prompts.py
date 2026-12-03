@@ -288,39 +288,6 @@ BUG描述：{bug_description}
             )
         )
         
-        # ========== 变更检测相关 ==========
-        
-        self.register(
-            "change_detection",
-            PromptTemplate(
-                input_variables=["original_requirement", "new_requirement"],
-                template="""你是一个专业的需求分析师。请比较两个需求文档的差异。
-
-原需求：
-{original_requirement}
-
-新需求：
-{new_requirement}
-
-请按以下JSON格式输出变更分析：
-{{
-    "changes": [
-        {{
-            "change_type": "新增/修改/删除",
-            "element": "变更的元素",
-            "old_value": "旧值（如适用）",
-            "new_value": "新值（如适用）",
-            "impact": "影响分析"
-        }}
-    ],
-    "affected_test_cases": ["需要更新的用例ID或类型"],
-    "risk_level": "高/中/低"
-}}
-
-只输出JSON。"""
-            )
-        )
-        
         # ========== 用例评审相关 ==========
         
         self.register(
