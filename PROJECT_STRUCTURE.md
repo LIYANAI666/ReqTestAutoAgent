@@ -15,7 +15,6 @@
 ReqTestAutoAgent/
 ├── api/
 │   ├── routes/
-│   ├── v1/
 │   ├── README.md
 │   ├── __init__.py
 │   ├── dependencies.py
@@ -28,12 +27,8 @@ ReqTestAutoAgent/
 │   ├── auth_service.py
 │   └── …(+20 个文件)
 ├── data/
-│   ├── bugs/
 │   ├── entities/
 │   ├── repositories/
-│   ├── requirements/
-│   ├── testcases/
-│   ├── vector_index/
 │   ├── README.md
 │   ├── __init__.py
 │   ├── database.py
@@ -46,29 +41,19 @@ ReqTestAutoAgent/
 ├── agents/
 │   ├── base/
 │   ├── bug/
-│   ├── bug_correlator/
-│   ├── change/
 │   ├── requirement/
-│   ├── requirement_parser/
-│   ├── test_generator/
 │   ├── testcase/
 │   ├── ui/
 │   ├── README.md
 │   ├── __init__.py
 │   └── example_agent.py
 ├── integrations/
-│   ├── database/
 │   ├── llm/
-│   ├── notification/
-│   ├── test_platform/
-│   ├── vector_db/
 │   ├── vector_store/
 │   ├── README.md
 │   └── __init__.py
 ├── core/
 │   ├── models/
-│   ├── repositories/
-│   ├── schemas/
 │   ├── services/
 │   └── __init__.py
 ├── config/
@@ -94,7 +79,6 @@ ReqTestAutoAgent/
 ├── tests/
 │   ├── agents/
 │   ├── api/
-│   ├── e2e/
 │   ├── integration/
 │   ├── unit/
 │   └── __init__.py
@@ -108,10 +92,10 @@ ReqTestAutoAgent/
 │   └── …(+8 个文件)
 ├── scripts/
 │   ├── check_doc_drift.py
-│   ├── check_pw2.py
-│   ├── check_user.py
 │   ├── ci_check.ps1
-│   └── …(+39 个文件)
+│   ├── deploy.sh
+│   ├── e2e_smoke.ps1
+│   └── …(+11 个文件)
 └── frontend/
     ├── e2e/
     ├── src/
@@ -130,7 +114,7 @@ ReqTestAutoAgent/
 <!-- BEGIN GENERATED:facts -->
 | 指标 | 实测值 | 口径 |
 |---|---|---|
-| Python 模块数 | 216 | 排除 .venv / node_modules / __pycache__ |
+| Python 模块数 | 190 | 排除 .venv / node_modules / __pycache__ |
 | API 路由模块 | 10 | `api/routes/*.py` |
 | API 端点数 | 107 | `@router.get/post/put/delete/patch` |
 | 数据表数量 | 24 | `data/entities/*.py` 的 `__tablename__` |
@@ -154,14 +138,14 @@ ReqTestAutoAgent/
 | `services/` | 业务逻辑层，24 个服务 | `services/test_planning_service.py`（规则式用例规划）、`services/workflow_service.py`（脑图/测试点）、`services/testcase_service.py`、`services/llm_config_resolver.py`（模型优先级）、`services/test_run_service.py`（执行批次与 JUnit 导入） |
 | `data/` | 数据访问层 | `data/database.py`（引擎/Session）、`data/schema.py`（启动时迁移）、`data/entities/`（24 张表的 ORM）、`data/repositories/`、`data/unit_of_work.py` |
 | `orchestrator/graph/` | LangGraph 工作流 | `orchestrator/graph/graph.py`（11 节点建图）、`orchestrator/graph/nodes.py`（节点实现）、`orchestrator/graph/service.py`（运行/中断/恢复）、`orchestrator/graph/state.py`（状态定义） |
-| `agents/` | AI Agent 实现（8 个） | `agents/base/base_agent.py`（基类，重试/缓存/结构化输出）、`agents/requirement/`、`agents/testcase/`、`agents/bug/`、`agents/change/`、`agents/ui/` |
+| `agents/` | AI Agent 实现（7 个） | `agents/base/base_agent.py`（基类，重试/缓存/结构化输出）、`agents/requirement/`（解析 + 深度分析）、`agents/testcase/`（生成 + 综合生成）、`agents/bug/`（缺陷关联）、`agents/ui/`（原型图用例） |
 | `integrations/llm/` | LLM 接入 | `integrations/llm/langchain_client.py`（OpenAI 兼容客户端）、`integrations/llm/compat.py`、`integrations/llm/prompts.py` |
-| `integrations/vector_store/` | 向量检索（可选能力） | `integrations/vector_store/faiss_store.py`、`integrations/vector_store/chroma_store.py`、`integrations/vector_store/manager.py`、`integrations/vector_store/rag_enhancer.py`；默认索引落在 `data/vector_index/` |
-| `core/` | 兼容层（旧领域模型） | `core/models/`；仅被 `bug` / `change` / `iteration` 等旁路模块引用，新代码不建议依赖 |
+| `integrations/vector_store/` | 向量检索（可选能力） | `integrations/vector_store/faiss_store.py`、`integrations/vector_store/chroma_store.py`、`integrations/vector_store/manager.py`、`integrations/vector_store/rag_enhancer.py`；索引落盘路径由 `config/settings.py#FAISS_INDEX_PATH` 配置（当前无代码引用，属未启用的可选能力） |
+| `core/` | 兼容层（旧领域模型） | `core/models/`；仅被 `bug` / `iteration` 等旁路模块引用，新代码不建议依赖 |
 | `utils/` | 通用工具 | `utils/structured_output.py`（JSON 提取 + 校验 + 重试）、`utils/network_guard.py`（SSRF 防护）、`utils/document_parser/`（PDF/Word/MD 解析）、`utils/ui_parser/`（原型图解析）、`utils/redis_cache.py`、`utils/logger.py`、`utils/validators.py` |
 | `config/` | 配置 | `config/settings.py`（pydantic-settings，环境变量唯一入口）、`config/prompts.yaml`、`config/logging.yaml`、`config/env/` |
 | `migrations/` | Alembic 迁移 | `migrations/env.py`、`migrations/versions/`（8 个版本，含幂等迁移与互斥锁） |
-| `tests/` | 测试 | `tests/api/`、`tests/unit/`、`tests/integration/`、`tests/agents/`、`tests/e2e/`，38 个文件 |
+| `tests/` | 测试 | `tests/api/`、`tests/unit/`、`tests/integration/`、`tests/agents/`，39 个文件 271 个测试函数 |
 | `frontend/` | Vue 3 前端 | `frontend/src/views/`（14 个页面）、`frontend/src/router/routes.ts`、`frontend/src/api/`、`frontend/src/stores/`、`frontend/src/i18n/` |
 | `tools/e2e/` | UI 冒烟脚本 | `tools/e2e/ui_smoke.py`、`tools/e2e/run_ui_smoke.ps1` |
 | `deploy/` | 部署辅助脚本 | `deploy/deploy_ecs.sh`、`deploy/reqtest-api.service`、`deploy/verify_ecs.py`、`deploy/db_check.py` |
@@ -226,21 +210,26 @@ cd frontend && npm install && npm run dev
 | 新增页面 | `frontend/src/views/` → `frontend/src/router/routes.ts` → `frontend/src/layouts/SidebarNav.vue` 菜单 |
 | 改模型选择优先级 | `services/llm_config_resolver.py` |
 
-## 八、已知结构遗留（如实记录，未清理）
+## 八、结构清理记录
 
-写在这里是为了避免"文档描述很干净、实际有垃圾"的二次漂移：
+本节的目的是避免"文档描述很干净、实际有垃圾"的二次漂移。已清理项如实记录，便于追溯。
 
-| 项 | 现状 | 建议 |
+| 项 | 现状 | 处理 |
 |---|---|---|
-| `scripts/` 下 30 余个脚本 | 含大量一次性调试脚本（`debug_pw.py`、`check_pw2.py`、`reset_user.py`）；保留 `smoke_real.py`、`verify_all.ps1`、迁移类脚本即可 | 归档到 `scripts/archive/` 或删除 |<!-- drift-ignore -->
-| 空壳目录 | `orchestrator/api/routes/`、`core/repositories/`、`core/schemas/`、`integrations/{database,notification,test_platform,vector_db}/`、`agents/{bug_correlator,requirement_parser}/` 均为空目录 | 已确认为空，可直接删除 |<!-- drift-ignore -->
-| `logs/pwtmp/` | pip 安装 greenlet 的临时产物（92 个 `.py`），已被 gitignore | 本地可删，不入库 |<!-- drift-ignore -->
-| 运行产物 | `data/*.db`、`data/smoke_*.json|log`、`.coverage`、`htmlcov/`、`frontend-dist/` | 已纳入 `.gitignore` |
+| `scripts/` 目录 | **已清理**：42 → 15 个文件。保留的是有活引用的运维/校验入口（`gen_project_facts.py`、`check_doc_drift.py`、`ci_check.ps1`、`verify_all.ps1`、`deploy.sh`、`e2e_smoke.ps1`）、数据与提示词生成器（`export_prompts.py`、`export_testcases.py`）、初始化（`init_users_prod.py`、`seed_e2e_user.py`、`test_redis.py`）与冒烟资产（`smoke_real.py`、`smoke_bug_correlate.py`、`stub_openai_server.py`、`smoke_requirement.md`） | 已 `git rm` 删除 28 个一次性脚本，可从 git 历史恢复 |<!-- drift-ignore -->
+| 空壳目录 | **已清理**：`SOURCE_EXTRACT/`（68 个空目录、0 文件）、`agents/{bug_correlator,requirement_parser,test_generator/test_methods}`、`api/v1`、`core/{repositories,schemas}`、`integrations/{database,notification,test_platform,vector_db}`、`data/{bugs,requirements,testcases,vector_index}`、`tests/e2e` 均已删除 | 无需处理（空目录不入库） |<!-- drift-ignore -->
+| `logs/pwtmp/` | **已清理**：pip 安装 greenlet 的临时产物（83MB / 582 文件），已被 gitignore | 已删除，不再复现 |<!-- drift-ignore -->
+| 运行产物 | `data/*.db`、`data/smoke_*.json|log`、`.coverage`、`htmlcov/`、`frontend-dist/` | 已纳入 `.gitignore`，不入库 |
 
-**已清理（2026-12-03）**：根目录曾长期堆放 11 个遗留文件（8 个 `test_*.py` 手工验证脚本、
-`temp_api_test.py`、`check_test_users.py`、`demo.py`、内容仅一行的 `query`，以及一个
-10 个 fixture 在 `tests/` 中零引用的根级 `conftest.py`）。已全部 `git rm` 删除，
-删除后全量测试仍为 276 passed / 1 skipped。需要追溯可从 git 历史恢复。
+**已清理（2026-12-03）**：
+1. 根目录 11 个遗留文件（8 个 `test_*.py` 手工验证脚本、`temp_api_test.py`、
+   `check_test_users.py`、`demo.py`、内容仅一行的 `query`，以及一个 10 个 fixture
+   在 `tests/` 中零引用的根级 `conftest.py`）。
+2. `agents/change`、`services/change_service.py` 及全部残留（孤儿方法 `compare_requirements`、`change_detection` 模板与 chain）——从未接入路由与工作流，已打 tag `archive/change-detection-v1`（路径均已不存在，属历史记录）<!-- drift-ignore -->
+3. `scripts/` 下 28 个一次性脚本与 17 个空壳目录。
+
+以上均从 git 历史可恢复。全量测试在清理后保持通过。
+
 
 ## 九、文档真实性规约
 

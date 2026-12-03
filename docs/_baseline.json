@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/gen_project_facts.py",
-  "python_modules": 216,
+  "python_modules": 190,
   "api_route_modules": 10,
   "api_endpoints": 107,
   "db_tables": 24,
@@ -28,7 +28,6 @@
       "name": "api",
       "children": [
         "routes/",
-        "v1/",
         "README.md",
         "__init__.py",
         "dependencies.py",
@@ -49,12 +48,8 @@
     {
       "name": "data",
       "children": [
-        "bugs/",
         "entities/",
         "repositories/",
-        "requirements/",
-        "testcases/",
-        "vector_index/",
         "README.md",
         "__init__.py",
         "database.py",
@@ -75,11 +70,7 @@
       "children": [
         "base/",
         "bug/",
-        "bug_correlator/",
-        "change/",
         "requirement/",
-        "requirement_parser/",
-        "test_generator/",
         "testcase/",
         "ui/",
         "README.md",
@@ -90,11 +81,7 @@
     {
       "name": "integrations",
       "children": [
-        "database/",
         "llm/",
-        "notification/",
-        "test_platform/",
-        "vector_db/",
         "vector_store/",
         "README.md",
         "__init__.py"
@@ -104,8 +91,6 @@
       "name": "core",
       "children": [
         "models/",
-        "repositories/",
-        "schemas/",
         "services/",
         "__init__.py"
       ]
@@ -147,7 +132,6 @@
       "children": [
         "agents/",
         "api/",
-        "e2e/",
         "integration/",
         "unit/",
         "__init__.py"
@@ -173,10 +157,10 @@
       "name": "scripts",
       "children": [
         "check_doc_drift.py",
-        "check_pw2.py",
-        "check_user.py",
         "ci_check.ps1",
-        "…(+39 个文件)"
+        "deploy.sh",
+        "e2e_smoke.ps1",
+        "…(+11 个文件)"
       ]
     },
     {

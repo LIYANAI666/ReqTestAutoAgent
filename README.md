@@ -109,7 +109,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify_all.ps1
 <!-- BEGIN GENERATED:facts -->
 | 指标 | 实测值 | 口径 |
 |---|---|---|
-| Python 模块数 | 216 | 排除 .venv / node_modules / __pycache__ |
+| Python 模块数 | 190 | 排除 .venv / node_modules / __pycache__ |
 | API 路由模块 | 10 | `api/routes/*.py` |
 | API 端点数 | 107 | `@router.get/post/put/delete/patch` |
 | 数据表数量 | 24 | `data/entities/*.py` 的 `__tablename__` |
