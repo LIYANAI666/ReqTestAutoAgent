@@ -125,6 +125,8 @@
 | LLM 错误分类 | `utils/llm_errors.py` |
 | LLM 依赖用例探活 | `tests/llm_probe.py` |
 | 访客登录 | `api/routes/auth.py`、`services/auth_service.py`、`frontend/src/views/Login.vue` |
+| 一键截图（不残留进程） | `scripts/shot_preview.py`（`python scripts/shot_preview.py login dashboard`） |
+| ECS 部署 | `deploy/deploy_ecs_assets.py` |
 | 前端反馈弹窗 | `frontend/src/utils/workflowFeedback.ts` |
 | 前端设计令牌（深空） | `frontend/src/styles/tokens.css` |
 | 前端全局画布样式 | `frontend/src/style.css` |
