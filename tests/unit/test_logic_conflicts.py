@@ -24,6 +24,11 @@ PRD = """
 - 每队进球上限为 99，SOG 上限为 9999。
 - SOG 达上限后仍可增加未达上限的进球，但 SOG 保持 9999。
 
+## 4.5 Power Play
+- 主队在左、客队在右。
+- 例如：主队受罚、客队无罚时，客队显示 Power Play，主队的罚时倒计时展示在客队优势区域旁。
+- 主队、客队名称，为空时分别显示 `HOME`、`AWAY`。
+
 | 字段 | 说明 |
 | --- | --- |
 | 计分面板 | 点球阶段隐藏 |
@@ -191,3 +196,59 @@ def test_validate_cases_without_requirement_skips_logic():
     """未给原文时不产生 logic 段，保持旧行为。"""
     report = validate_cases([_case()], {"test_points": [{"test_point_id": "tp-1"}]})
     assert "logic" not in report
+
+
+def test_synonym_role_swap_is_detected(clauses):
+    """角色对调：需求「主队受罚→客队优势」，用例写「客队受罚→主队优势」。"""
+    cases = [
+        _case(
+            case_no="TC-X1",
+            title="Power Play 归属判定",
+            expected_result="客队受罚时，主队显示 Power Play 标识。",
+        )
+    ]
+    report = detect_logic_conflicts(cases, clauses, PRD)
+    assert report["by_kind"].get("synonym") == 1
+    assert report["conflicts"][0]["kind"] == "synonym"
+
+
+def test_synonym_role_swap_via_english_alias(clauses):
+    """英文标识改写：AWAY 受罚→HOME 优势，等价于「客队受罚→主队优势」反转。"""
+    cases = [
+        _case(
+            case_no="TC-X2",
+            title="Power Play 归属判定",
+            expected_result="AWAY 受罚时，HOME 显示 Power Play 标识。",
+        )
+    ]
+    report = detect_logic_conflicts(cases, clauses, PRD)
+    assert report["by_kind"].get("synonym") == 1
+
+
+def test_synonym_correct_attribution_not_flagged(clauses):
+    """归属正确（主队受罚→客队优势）不报，含英文标识写法也不报。"""
+    cases = [
+        _case(
+            case_no="TC-X3",
+            title="Power Play 归属判定",
+            expected_result="主队受罚时，客队显示 Power Play 标识。",
+        ),
+        _case(
+            case_no="TC-X4",
+            title="Power Play 归属判定",
+            expected_result="HOME 受罚时 AWAY 显示 Power Play。",
+        ),
+    ]
+    report = detect_logic_conflicts(cases, clauses, PRD)
+    assert report["conflict_count"] == 0
+
+
+def test_extract_role_pairs_and_aliases():
+    """实体抽取：能从原文抽出对偶角色对与中英同义映射。"""
+    from utils.logic_conflicts import extract_entity_aliases, extract_role_pairs
+
+    pairs = extract_role_pairs(PRD)
+    assert ["主队", "客队"] in pairs or ["客队", "主队"] in pairs
+    aliases = extract_entity_aliases(PRD)
+    assert aliases.get("主队") == {"HOME"}
+    assert aliases.get("客队") == {"AWAY"}

@@ -123,10 +123,10 @@ ReqTestAutoAgent/
 | 前端页面组件 | 14 | `frontend/src/views/*.vue` |
 | 前端路由条目 | 14 | `routes.ts` 中带 component 的项 |
 | 后端测试文件 | 43 | `tests/**/*.py` |
-| 后端测试函数 | 312 | `def test_*` 计数 |
+| 后端测试函数 | 316 | `def test_*` 计数 |
 <!-- END GENERATED:facts -->
 
-当前后端测试基线：**324 passed / 0 failed**（Python 3.10.11，`.venv310`，耗时约 113 秒）。
+当前后端测试基线：**330 passed / 0 failed**（Python 3.10.11，`.venv310`，耗时约 120 秒）。
 覆盖率下限由 `pytest.ini` 的 `--cov-fail-under=45` 锁定。
 
 ## 三、模块职责
