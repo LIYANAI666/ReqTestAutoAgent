@@ -86,10 +86,35 @@
 - 修复：新增 `tests/llm_probe.py`（复用 `LLMProviderService._probe`，`max_tokens=1`，进程内缓存），`test_start_graph_workflow_with_text` 改为运行时 `pytest.skip(reason)`；新增 `tests/unit/test_llm_probe.py` 6 条
 - 结果：全量回归不再需要 `--deselect`，稳定 359 passed / 1 skipped
 
-## 八、未完成 / 阻塞
+## 八、线上部署（2026-12-04 已完成）
 
-- **8080 线上仍是旧构建**（远端 `index-BytmNj1W.js`），本机无 `ECS_PASSWORD`，SSH 密钥 `~/.ssh/testpulse_ecs` 不被接受（`Permission denied (publickey,password)`），无法部署；需用户提供口令或改用其他部署通道
-- critic 全量冒烟仍待充值：`.venv310\Scripts\python.exe scripts\smoke_real.py --logic-critic`
+**结论**：`http://223.4.179.237:8080` 已更新为最新构建（`index-BVxLCyK4.js`），访客登录端到端可用。
+
+**部署拓扑（实测）**
+
+| 项 | 值 |
+|---|---|
+| 前端静态根 | `/opt/reqtestagent/frontend/dist`（宿主 nginx 监听 8080，配置在 `/etc/nginx/nginx.conf` 的 server 块） |
+| API 反代 | `location /api/` → `upstream api_backend`（容器 `reqtestagent-api` 的 8000） |
+| 后端运行 | docker compose 项目 `reqtestagent`，配置 `/opt/reqtestagent/docker-compose.ecs.yml`，服务 `api` |
+| 代码位置 | **烤进镜像**，仅 `data/`、`logs/` 为 bind mount → 改代码必须重建镜像 |
+| 数据库 | `sqlite:///data/reqtestagent.db`（bind mount），容器内用户 `uid=1000 appuser` |
+
+**踩坑（重要）**
+
+1. `docker cp` 往 bind mount 路径写会**穿透到宿主机**：回滚时 `docker cp /tmp/oldsrc/data/. container:/app/data/` 把宿主 `/opt/reqtestagent/data` 覆盖成旧版，并让文件属主变成 root
+2. 属主变 root → SQLite 报 `attempt to write a readonly database`，且**已建立的连接不会自动恢复**，必须 `chown -R 1000:1000 data && docker restart`
+3. 旧镜像缺 `langgraph-checkpoint-sqlite`，新代码启动即 `ModuleNotFoundError`；只能靠重建镜像补依赖（`docker cp` 热更新不可行）
+4. 数据库 `alembic current` 显示 `p9_user_task_models (head)`，但实际缺 `llm_provider_configs` 表 → 仪表盘 `/api/v1/llm/providers` 500。用 `get_database().create_all()` 幂等补建（只建缺失表）
+5. 镜像构建在 2 核 1.6G 机器上约 **25 分钟**（apt 装 build-essential + pip），必须远端 `nohup` 后台跑，客户端只做短轮询
+
+**备份**：`/opt/reqtestagent/backup/{dist,src}_20261204_153629.tgz`、`reqtestagent_20261204_153629.db`
+**口令**：本地 `.ecs_pass`（已加入 `.gitignore`），部署脚本 `deploy/deploy_ecs_assets.py`
+
+## 八之二、未完成 / 阻塞
+
+- critic 全量冒烟仍待充值（DeepSeek 余额 `-0.09`）：`.venv310\Scripts\python.exe scripts\smoke_real.py --logic-critic`
+- 线上尚未配置任何 LLM Provider（仪表盘显示「未配置」），生成类功能需在「AI 模型管理」里配 key 后可用
 
 ## 九、关键路径速查
 

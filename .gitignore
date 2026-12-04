@@ -127,3 +127,6 @@ scripts/fix_langchain.py
 # 只忽略每次运行生成、带时间戳的验证报告
 docs/test_verification_report_*.md
 
+
+# 部署口令（本地临时，禁止提交）
+.ecs_pass
