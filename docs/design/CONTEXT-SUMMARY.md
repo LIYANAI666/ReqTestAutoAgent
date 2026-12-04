@@ -1,0 +1,81 @@
+# CONTEXT-SUMMARY（上下文压缩摘要）
+
+> 生成时间：2026-12-04。本文件是跨会话的「稳定事实快照」，用于上下文压缩后快速恢复。
+> 只记录：目标/约束、已确认事实、已完成变更、踩坑、未完成项。不记录瞬时日志、被推翻方案、冗长成功输出。
+
+---
+
+## 一、项目与目标
+
+- **项目路径**：`E:\学习课件\ReqTestAutoAgent`
+- **技术栈**：FastAPI + SQLAlchemy + LangGraph；唯一可用解释器 `.venv310\Scripts\python.exe`（Python 3.10.11）
+- **核心真实需求文件**：`E:\冰球反推 prd.md`
+- **导出产物**：`exports/prd_output_20261203_160905.json`（131 条，修复前）、`exports/prd_output_20261203_180255.json`（192 条，修复后）
+- **当前主线任务**：需求/用例一致性校验中的「逻辑反转类错误」检测——即规则法在「同义改写型反转」（把「A 队」写成「主队」等字面不重合替换）上的盲区。
+
+## 二、测试基线（最新）
+
+- **后端 349 passed / 1 deselected**（deselect = 需真实 LLM 的 `test_start_graph_workflow_with_text`，因 DeepSeek 余额耗尽 402；充值后应 350 passed）
+- **前端 60 passed**，`vue-tsc` 0 错误，`npm run build` 成功
+- 文档漂移检查通过；`docs/_baseline.json` 已重生成
+- 关键测试：`tests/unit/test_logic_conflicts.py`(17)、`test_logic_critic.py`(10)、`test_llm_errors.py`(10)、`frontend/src/__tests__/workflow-feedback.spec.ts`(7)
+
+## 三、已完成变更（本轮核心：第四通道 synonym）
+
+**文件：`utils/logic_conflicts.py`（+364 行）**，新增 synonym 通道，含三个通用抽取器（不写死冰球词汇）：
+
+1. `extract_role_pairs(text)`：抽对偶角色对（「主队在左、客队在右」「主客队」合写）。角色词限 2 字且以「队/方/名/组/端」结尾；`_strip_role_prefix` 去「分区」「固定」前缀。
+2. `extract_entity_aliases(text)`：建中英同义表。两条路径——①方位对齐「X 在左」+「HOME 左」→ X↔HOME；②兜底正则 `([\u4e00-\u9fff]{2,4})、([\u4e00-\u9fff]{2,4})(?:名称)?...分别显示 \`?([A-Z]{2,6})\`?...`（非贪婪「名称」后缀）。
+3. `_extract_role_attributions(text, pairs, aliases)`：按**句**抽取「受罚方→优势方」归属绑定。英文标识先归一化（HOME→主队）；每角色收集状态**集合**；状态归类：受罚方=有「受罚」且无「无罚」，优势方=有「无罚/显示/展示/优势」且无「受罚」。
+
+**`_detect_synonym_conflicts`**：信号一（归属对调，优先）——需求绑定「主队受罚→客队优势」 vs 用例「客队受罚→主队优势」即冲突（`case_p == req_a and case_a == req_p`）；信号二（极性对调）补充。
+
+**测试 fixture 补充**：「主队在左、客队在右」「主队受罚、客队无罚时，客队显示 Power Play」「分别显示 HOME、AWAY」。
+
+## 四、踩过的坑与修复
+
+1. **盲区验证**：构造 `TC-X1`（客队受罚→主队优势），原三通道全漏 → 确认盲区真实。
+2. **别名抽取空**：「主队、客队名称」的「名称」被贪婪 `([\u4e00-\u9fff]{2,4})` 吞掉 → 非贪婪可选后缀修复。
+3. **状态归类错误**：「无罚」被归入受罚方 → 修正为优势方（无罚即优势）。
+4. **子句切分散因果**：「主队受罚、客队显示 Power Play」被逗号切成两个 chunk → 改按句（句号/分号）切分。
+5. **状态覆盖**：「主队受罚」被后面「主队罚时」覆盖 → 每角色收集状态集合。
+6. **死代码清理**：`_ALIAS_BIND_RE`/`_EN_TOKEN_RE`/`_PAIR_CONNECTORS` 未用常量、残留无意义循环删除。
+
+## 五、验证结论
+
+- 中文对调（客队受罚→主队优势）✅ 检出；英文改写对调（AWAY 受罚→HOME 优势）✅ 检出
+- 正确用例（主队受罚→客队优势、HOME 受罚→AWAY 优势）✅ 不误报
+- 真实产物 180255/160905 冲突数与上轮**完全一致**，synonym 零新误报
+
+## 六、提交记录
+
+- `0ef52d0`：`fix(validation): 逻辑反转检测补同义/角色对调通道（synonym）`
+
+## 七、未完成项 / 下一步
+
+- **DeepSeek 余额耗尽（HTTP 402）**：全量真实冒烟无法完成，充值后一条命令复验：
+  `.venv310\Scripts\python.exe scripts\smoke_real.py --logic-critic`（已支持自动加载 `.env`）
+- critic 复核轮已用真实 LLM 小样本验证 4/4（含近义改写反转），全量召回/误报率待余额恢复后测。
+- 工作日志：`.workbuddy/memory/2026-12-04.md`（工作区 memory 目录）。
+
+## 七之二、本轮新增能力（失败/低质量提示）
+
+- `utils/llm_errors.py`：LLM 异常分类（余额不足/鉴权/限流/模型不存在/超时/网络）+ 业务错误（脑图非法/计划为空/用例全无效）
+- 节点失败 → `errors[].code/title/hint/action` → `get_status` 顶层 `error_code/error_*`
+- 前端 `utils/workflowFeedback.ts`：失败弹窗（余额不足→「去模型管理」/models）、质量弹窗（gate/fidelity/logic/critic→「去用例库查看」/testcases）
+- 已用真实 402 端到端验证通过
+
+## 八、关键路径速查
+
+| 用途 | 路径 |
+|---|---|
+| 逻辑冲突检测 | `utils/logic_conflicts.py` |
+| LLM 复核轮 | `utils/logic_critic.py` |
+| LLM 错误分类 | `utils/llm_errors.py` |
+| 前端反馈弹窗 | `frontend/src/utils/workflowFeedback.ts` |
+| 其单元测试 | `tests/unit/test_logic_conflicts.py`、`test_logic_critic.py`、`test_llm_errors.py` |
+| 实现状态表 | `docs/IMPLEMENTATION_STATUS.md` |
+| 项目结构 | `docs/PROJECT_STRUCTURE.md` / `README.md` |
+| 基线 | `docs/_baseline.json` |
+| 真实需求 | `E:\冰球反推 prd.md` |
+| 导出产物 | `exports/prd_output_*.json` |

@@ -70,7 +70,7 @@ ReqTestAutoAgent/
 │   ├── __init__.py
 │   ├── cache_decorator.py
 │   ├── captcha.py
-│   └── …(+8 个文件)
+│   └── …(+10 个文件)
 ├── migrations/
 │   ├── versions/
 │   ├── README
@@ -114,7 +114,7 @@ ReqTestAutoAgent/
 <!-- BEGIN GENERATED:facts -->
 | 指标 | 实测值 | 口径 |
 |---|---|---|
-| Python 模块数 | 196 | 排除 .venv / node_modules / __pycache__ |
+| Python 模块数 | 200 | 排除 .venv / node_modules / __pycache__ |
 | API 路由模块 | 10 | `api/routes/*.py` |
 | API 端点数 | 107 | `@router.get/post/put/delete/patch` |
 | 数据表数量 | 24 | `data/entities/*.py` 的 `__tablename__` |
@@ -122,8 +122,8 @@ ReqTestAutoAgent/
 | LangGraph 节点数 | 11 | `orchestrator/graph/graph.py` 的 `add_node` |
 | 前端页面组件 | 14 | `frontend/src/views/*.vue` |
 | 前端路由条目 | 14 | `routes.ts` 中带 component 的项 |
-| 后端测试文件 | 43 | `tests/**/*.py` |
-| 后端测试函数 | 316 | `def test_*` 计数 |
+| 后端测试文件 | 45 | `tests/**/*.py` |
+| 后端测试函数 | 336 | `def test_*` 计数 |
 <!-- END GENERATED:facts -->
 
 当前后端测试基线：**330 passed / 0 failed**（Python 3.10.11，`.venv310`，耗时约 120 秒）。
