@@ -127,6 +127,7 @@ import {
   type ReviewInterrupt,
   type WorkflowNode
 } from '@/api/workflowGraph'
+import { showQualityWarning, showTaskFailure } from '@/utils/workflowFeedback'
 
 const router = useRouter()
 const { t } = useI18n()
@@ -218,7 +219,9 @@ async function handleStart() {
     const data = await startGraphWorkflow({ requirement_text: requirementText.value })
     applyStatus(data)
     if (data.status === 'failed') {
-      ElMessage.error(String(data.errors?.[0]?.reason || t('workflow.msg.analysisFailed')))
+      // 按错误类型弹针对性提示（余额不足→去充值/换模型；密钥失效→改配置）
+      const feedback = await showTaskFailure(data, t('workflow.msg.analysisFailed'))
+      if (feedback?.route) router.push(feedback.route)
     }
   } catch (error: any) {
     ElMessage.error(error?.response?.data?.detail || t('workflow.msg.startFailed'))
@@ -248,7 +251,8 @@ async function handleConfirm() {
     applyStatus(data)
     interrupt.value = null
     if (data.status === 'failed') {
-      ElMessage.error(String(data.errors?.[0]?.reason || t('workflow.msg.generateFailed')))
+      const feedback = await showTaskFailure(data, t('workflow.msg.generateFailed'))
+      if (feedback?.route) router.push(feedback.route)
     } else {
       startPolling()
     }
@@ -279,7 +283,14 @@ function startPolling() {
       applyStatus(data)
       if (['completed', 'failed', 'cancelled', 'needs_user_input'].includes(data.status)) {
         stopPolling()
-        if (data.status === 'completed') ElMessage.success(t('workflow.msg.completed'))
+        if (data.status === 'completed') {
+          ElMessage.success(t('workflow.msg.completed'))
+          // 用例已生成，但一致性/逻辑可能不达标——此时提示用户逐条核对
+          if (await showQualityWarning(data.validation)) router.push('/testcases')
+        } else if (data.status === 'failed') {
+          const feedback = await showTaskFailure(data, t('workflow.msg.generateFailed'))
+          if (feedback?.route) router.push(feedback.route)
+        }
       }
     } catch {
       // 单次轮询失败不终止，等待下一轮

@@ -264,7 +264,17 @@ async function runTest() {
     if (response.data.status === 'success') {
       ElMessage.success(t('models.status.success'))
     } else {
-      ElMessage.error(t('models.testFailed'))
+      // 后端已把失败归类（余额不足/密钥无效/限流），有 hint 时弹明确指引，
+      // 不再只给一句「连接测试失败」。
+      const detail = response.data as { title?: string; hint?: string }
+      if (detail.hint) {
+        await ElMessageBox.alert(detail.hint, detail.title || t('models.testFailed'), {
+          type: 'error',
+          confirmButtonText: t('common.confirm')
+        })
+      } else {
+        ElMessage.error(t('models.testFailed'))
+      }
     }
     const current = configs.value.find((item) => item.config_id === selectedId.value)
     if (current) {

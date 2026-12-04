@@ -15,6 +15,7 @@ from cryptography.fernet import Fernet, InvalidToken
 
 from config.settings import settings
 from utils.network_guard import UnsafeUrlError, validate_outbound_url
+from utils.llm_errors import classify_llm_error
 
 # 提供商预设（前端左侧列表使用，仅代表可配置类型，不代表已连接）
 PROVIDER_PRESETS: List[Dict[str, Any]] = [
@@ -311,18 +312,38 @@ class LLMProviderService:
             response = requests.post(url, json=payload, headers=headers, timeout=20)
             latency = int((time.perf_counter() - started) * 1000)
         except requests.Timeout:
-            return {"status": "failed", "message": "请求超时（20s）", "latency_ms": None}
+            return {
+                "status": "failed",
+                "message": "请求超时（20s）",
+                "latency_ms": None,
+                "code": "timeout",
+                "hint": "模型在 20 秒内未响应，请检查网络或更换响应更快的模型。",
+            }
         except requests.RequestException as exc:
-            return {"status": "failed", "message": f"网络请求失败：{exc}", "latency_ms": None}
+            info = classify_llm_error(exc)
+            return {
+                "status": "failed",
+                "message": f"网络请求失败：{exc}",
+                "latency_ms": None,
+                "code": info.code,
+                "hint": info.hint,
+            }
 
         if response.status_code < 400:
             return {"status": "success", "message": "连接成功", "latency_ms": latency}
 
         body = (response.text or "")[:300]
+        # 用错误分类器给出可操作提示：402 余额不足 / 401 密钥无效 / 429 限流
+        # 等，避免前端只显示 "HTTP 402: {...}" 这种用户看不懂的原始报文。
+        info = classify_llm_error(f"HTTP {response.status_code}: {body}")
         return {
             "status": "failed",
             "message": f"HTTP {response.status_code}：{body}",
             "latency_ms": latency,
+            "code": info.code,
+            "title": info.title,
+            "hint": info.hint,
+            "action": info.action,
         }
 
 

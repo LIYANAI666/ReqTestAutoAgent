@@ -27,6 +27,7 @@ from orchestrator.graph.state import (
 )
 from services.test_planning_service import build_test_plan, build_test_plan_from_hierarchy, validate_cases
 from utils.requirement_facts import build_fact_sheet, render_fact_block
+from utils.llm_errors import build_business_error, build_error_item
 from services.workflow_service import WorkflowService
 from utils.logger import get_logger
 from utils.structured_output import generate_with_repair
@@ -101,7 +102,7 @@ def parse_sources(state: Dict[str, Any]) -> Dict[str, Any]:
         return {
             "stage": STAGE_PARSING,
             "status": "failed",
-            "errors": [{"node": "parse_sources", "reason": str(exc)}],
+            "errors": [build_error_item("parse_sources", exc)],
             "metrics": [_metric("parse_sources", started, {"ok": False})],
         }
 
@@ -176,7 +177,7 @@ def generate_test_points(state: Dict[str, Any]) -> Dict[str, Any]:
         return {
             "stage": STAGE_MINDMAP_REVIEW,
             "status": "failed",
-            "errors": [{"node": "generate_test_points", "reason": str(exc)}],
+            "errors": [build_error_item("generate_test_points", exc)],
             "metrics": [_metric("generate_test_points", started, {"ok": False})],
         }
 
@@ -279,7 +280,10 @@ def normalize_mindmap_node(state: Dict[str, Any]) -> Dict[str, Any]:
         return {
             "stage": STAGE_MINDMAP_REVIEW,
             "status": "needs_user_input",
-            "errors": [{"node": "normalize_mindmap", "reason": "用户编辑后的脑图不合法", "details": result["errors"]}],
+            "errors": [{
+                **build_business_error("normalize_mindmap", "invalid_mindmap", "用户编辑后的脑图不合法"),
+                "details": result["errors"],
+            }],
             "metrics": [_metric("normalize_mindmap", started, {"ok": False})],
         }
 
@@ -298,7 +302,7 @@ def normalize_mindmap_node(state: Dict[str, Any]) -> Dict[str, Any]:
         return {
             "stage": STAGE_PLANNING,
             "status": "failed",
-            "errors": [{"node": "normalize_mindmap", "reason": str(exc)}],
+            "errors": [build_error_item("normalize_mindmap", exc)],
             "metrics": [_metric("normalize_mindmap", started, {"ok": False})],
         }
 
@@ -589,7 +593,7 @@ def generate_cases_by_subfunction(state: Dict[str, Any]) -> Dict[str, Any]:
         return {
             "stage": STAGE_PLANNING,
             "status": "needs_user_input",
-            "errors": [{"node": "generate_cases_by_subfunction", "reason": "测试计划为空"}],
+            "errors": [build_business_error("generate_cases_by_subfunction", "empty_plan", "测试计划为空")],
             "metrics": [_metric("generate_cases_by_subfunction", started, {"ok": False})],
         }
 
@@ -730,10 +734,11 @@ def persist_results(state: Dict[str, Any]) -> Dict[str, Any]:
 
     if not valid_cases:
         reason = "用例均未通过质量校验" if cases else "没有可落库的用例"
+        code = "all_cases_invalid" if cases else "no_cases"
         return {
             "stage": STAGE_COMPLETED,
             "status": "failed",
-            "errors": [{"node": "persist_results", "reason": reason}],
+            "errors": [build_business_error("persist_results", code, reason)],
             "metrics": [_metric("persist_results", started, {"saved": 0, "skipped_invalid": skipped_invalid})],
         }
 
@@ -752,7 +757,7 @@ def persist_results(state: Dict[str, Any]) -> Dict[str, Any]:
         return {
             "stage": STAGE_COMPLETED,
             "status": "failed",
-            "errors": [{"node": "persist_results", "reason": str(exc)}],
+            "errors": [build_error_item("persist_results", exc)],
             "metrics": [_metric("persist_results", started, {"saved": 0})],
         }
 

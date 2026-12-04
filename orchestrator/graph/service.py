@@ -73,9 +73,18 @@ class GraphWorkflowService:
                 "status": "not_found",
                 "interrupt": None,
                 "errors": [],
+                "error_code": "",
+                "error_title": "",
+                "error_hint": "",
+                "error_action": "",
+                "error_retryable": None,
             }
 
         plan = values.get("plan") or {}
+        errors = values.get("errors", []) or []
+        # 顶层错误摘要：前端据此弹「余额不足 / 密钥失效」等针对性提示，
+        # 不必自己解析 errors[].reason 里的原始异常文本。
+        first_error = errors[0] if errors else {}
         return {
             "task_id": task_id,
             "user_id": values.get("user_id", ""),
@@ -85,6 +94,11 @@ class GraphWorkflowService:
             "map_id": values.get("map_id", ""),
             "mindmap_version_id": values.get("mindmap_version_id", ""),
             "review_decision": values.get("review_decision", ""),
+            "error_code": first_error.get("code", ""),
+            "error_title": first_error.get("title", ""),
+            "error_hint": first_error.get("hint", ""),
+            "error_action": first_error.get("action", ""),
+            "error_retryable": first_error.get("retryable"),
             "plan_summary": {
                 "total_test_points": plan.get("total_test_points", 0),
                 "total_estimated_cases": plan.get("total_estimated_cases", 0),
@@ -93,7 +107,7 @@ class GraphWorkflowService:
             "validation": values.get("validation", {}),
             "next_nodes": list(getattr(snapshot, "next", ()) or ()),
             "interrupt": interrupts[0] if interrupts else None,
-            "errors": values.get("errors", []),
+            "errors": errors,
             "metrics": values.get("metrics", []),
         }
 
