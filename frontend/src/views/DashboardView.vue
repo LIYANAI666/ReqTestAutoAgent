@@ -295,7 +295,9 @@ onMounted(loadData)
   gap: 18px;
 }
 
-/* 欢迎区 */
+/* 欢迎区 —— 仪器面板，不是彩色横幅。
+   深色渐变 + 两处径向光晕 + 顶部一道发丝光缝；数字用等宽字体。
+   大面积亮蓝渐变在深空画布上会像一块贴上去的海报，破坏"一整块表面"的连续感。 */
 .hero {
   display: flex;
   align-items: center;
@@ -303,11 +305,40 @@ onMounted(loadData)
   gap: 28px;
   padding: 30px 32px;
   border-radius: var(--rt-radius-lg);
-  background: linear-gradient(120deg, #1e3a8a 0%, #2563eb 52%, #4f46e5 100%);
-  color: #fff;
-  box-shadow: 0 10px 30px rgba(30, 58, 138, 0.24);
+  border: 1px solid rgba(120, 170, 255, 0.2);
+  background-color: #080d18;
+  background-image:
+    radial-gradient(120% 130% at 0% 0%, rgba(59, 130, 246, 0.22), transparent 56%),
+    radial-gradient(100% 120% at 100% 0%, rgba(34, 211, 238, 0.12), transparent 58%),
+    linear-gradient(180deg, #0a1220 0%, #05080f 100%);
+  box-shadow: 0 48px 90px -56px rgba(0, 0, 0, 1), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  color: var(--rt-text);
   overflow: hidden;
   position: relative;
+  isolation: isolate;
+}
+
+/* 顶部流光：全页唯一常驻动画，所以压在 0.85 透明度、7s 周期 */
+.hero::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0.85;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(96, 165, 250, 0.9),
+    rgba(34, 211, 238, 0.75),
+    transparent
+  );
+  background-size: 45% 100%;
+  background-repeat: no-repeat;
+  animation: rt-flow 7s linear infinite;
 }
 
 .hero::after {
@@ -318,18 +349,24 @@ onMounted(loadData)
   width: 260px;
   height: 260px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.18) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(96, 165, 250, 0.16) 0%, transparent 70%);
   pointer-events: none;
+  z-index: 0;
 }
 
 .hero__text {
   max-width: 640px;
+  position: relative;
+  z-index: 1;
 }
 
 .hero__greeting {
   margin: 0 0 6px;
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.76);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8fb6e8;
 }
 
 .hero__title {
@@ -337,14 +374,16 @@ onMounted(loadData)
   font-size: 26px;
   line-height: 1.35;
   font-weight: 600;
-  color: #fff;
+  color: var(--rt-text);
+  letter-spacing: -0.2px;
+  text-shadow: 0 0 24px rgba(96, 165, 250, 0.18);
 }
 
 .hero__desc {
   margin: 0 0 20px;
   font-size: 13.5px;
   line-height: 1.7;
-  color: rgba(255, 255, 255, 0.82);
+  color: var(--rt-text-2);
 }
 
 .hero__actions {
@@ -357,31 +396,15 @@ onMounted(loadData)
   border: 0;
 }
 
-.hero__actions :deep(.el-button:not(.el-button--primary)) {
-  background: rgba(255, 255, 255, 0.16);
-  color: #fff;
-}
-
-.hero__actions :deep(.el-button:not(.el-button--primary):hover) {
-  background: rgba(255, 255, 255, 0.24);
-}
-
-.hero__actions :deep(.el-button--primary) {
-  background: #fff;
-  color: var(--rt-primary);
-}
-
-.hero__actions :deep(.el-button--primary:hover) {
-  background: #eff6ff;
-  color: var(--rt-primary-strong);
-}
-
 .hero__stats {
   display: flex;
   gap: 12px;
   flex-shrink: 0;
+  position: relative;
+  z-index: 1;
 }
 
+/* 读数井：半透明玻璃 + 发丝边，数字等宽，六张卡数位才会竖向对齐 */
 .hero-stat {
   display: flex;
   flex-direction: column;
@@ -389,19 +412,32 @@ onMounted(loadData)
   min-width: 108px;
   padding: 14px 18px;
   border-radius: var(--rt-radius-md);
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(120, 170, 255, 0.16);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
 .hero-stat__label {
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.78);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rt-text-3);
 }
 
 .hero-stat__value {
-  font-size: 24px;
+  font-family: var(--rt-font-mono);
+  font-size: 26px;
   font-weight: 600;
   line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  background: var(--rt-gradient-numeral);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 18px rgba(96, 165, 250, 0.35));
 }
 
 /* 快捷入口 */
@@ -418,8 +454,11 @@ onMounted(loadData)
   padding: 16px;
   border: 1px solid var(--rt-border);
   border-radius: var(--rt-radius-lg);
-  background: var(--rt-surface);
-  box-shadow: var(--rt-shadow-sm);
+  background: rgba(15, 24, 39, 0.7);
+  border: 1px solid var(--rt-border);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: var(--rt-shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   font-family: inherit;
   text-align: left;
   cursor: pointer;
@@ -427,8 +466,8 @@ onMounted(loadData)
 }
 
 .quick-card:hover {
-  border-color: var(--rt-primary-light);
-  box-shadow: var(--rt-shadow-md);
+  border-color: var(--rt-border-strong);
+  box-shadow: var(--rt-shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
 .quick-card__icon {
@@ -524,7 +563,7 @@ onMounted(loadData)
 
 .flow__btn:hover {
   background: var(--rt-primary-soft);
-  border-color: rgba(37, 99, 235, 0.2);
+  border-color: var(--rt-primary-border);
 }
 
 .flow__index {
@@ -665,7 +704,7 @@ onMounted(loadData)
   gap: 12px;
   margin-top: 14px;
   padding: 12px 14px;
-  border: 1px solid rgba(37, 99, 235, 0.16);
+  border: 1px solid var(--rt-primary-border);
   border-radius: var(--rt-radius-md);
   background: var(--rt-primary-soft);
 }

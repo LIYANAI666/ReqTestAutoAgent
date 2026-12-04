@@ -49,6 +49,7 @@ const emit = defineEmits<{ action: [] }>()
   padding: 28px 16px;
 }
 
+/* 状态图标：色调玻璃方块 + 外发光，比纯色圆角块更有"仪表"感 */
 .rt-empty__icon {
   display: flex;
   align-items: center;
@@ -56,10 +57,12 @@ const emit = defineEmits<{ action: [] }>()
   width: 56px;
   height: 56px;
   margin-bottom: 4px;
-  border-radius: var(--rt-radius-lg);
+  border-radius: 16px;
   background: var(--rt-primary-soft);
-  color: var(--rt-primary);
+  border: 1px solid var(--rt-primary-border);
+  color: var(--rt-primary-light);
   font-size: 26px;
+  box-shadow: 0 0 24px -4px rgba(59, 130, 246, 0.55);
 }
 
 .rt-empty__title {
@@ -73,7 +76,7 @@ const emit = defineEmits<{ action: [] }>()
   margin: 0 0 6px;
   font-size: 13px;
   line-height: 1.6;
-  color: var(--rt-text-2);
+  color: var(--rt-text-3);
   max-width: 460px;
 }
 </style>

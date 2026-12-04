@@ -292,12 +292,12 @@ async function handleChangePassword() {
 .page-header h2 {
   margin: 0 0 8px 0;
   font-size: 20px;
-  color: #303133;
+  color: var(--rt-text);
 }
 
 .page-desc {
   margin: 0;
-  color: #909399;
+  color: var(--rt-text-3);
   font-size: 14px;
 }
 

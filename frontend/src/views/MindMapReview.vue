@@ -330,7 +330,7 @@ onBeforeUnmount(stopPolling)
 
 .page-header p {
   margin: 0 0 16px;
-  color: #6b7280;
+  color: var(--rt-text-2);
   font-size: 13px;
 }
 
@@ -349,7 +349,7 @@ onBeforeUnmount(stopPolling)
 .hint {
   font-size: 12px;
   font-weight: 400;
-  color: #9ca3af;
+  color: var(--rt-text-3);
 }
 
 .actions {
@@ -361,12 +361,12 @@ onBeforeUnmount(stopPolling)
 
 .status-text {
   font-size: 13px;
-  color: #6b7280;
+  color: var(--rt-text-2);
 }
 
 .mindmap-wrap {
   height: 480px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--rt-border);
   border-radius: 8px;
   overflow: hidden;
 }

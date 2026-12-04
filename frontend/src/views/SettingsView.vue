@@ -2,7 +2,7 @@
 /**
  * 系统设置
  * 仅包含当前系统真实支持的能力：个人资料、修改密码、语言切换、系统状态
- * 主题深色与系统级配置未实现，明确标注为规划中/无权限，不做假开关
+ * 主题固定为深色（深空控制台），浅色主题未实现，明确标注为规划中，不做假开关
  */
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -185,13 +185,12 @@ onMounted(async () => {
         <div class="pref-row">
           <span class="pref-label">{{ t('settings.theme') }}</span>
           <div class="theme-options">
-            <el-radio-group model-value="light">
-              <el-radio-button value="light">{{ t('settings.themeLight') }}</el-radio-button>
-              <el-radio-button value="dark" disabled>
-                {{ t('settings.themeDark') }}
+            <el-radio-group model-value="dark">
+              <el-radio-button value="dark">{{ t('settings.themeDark') }}</el-radio-button>
+              <el-radio-button value="light" disabled>
+                {{ t('settings.themeLight') }}
               </el-radio-button>
             </el-radio-group>
-            <el-tag size="small" type="info" effect="plain">{{ t('models.planned') }}</el-tag>
           </div>
         </div>
         <p class="pref-hint">{{ t('settings.languageHint') }}</p>

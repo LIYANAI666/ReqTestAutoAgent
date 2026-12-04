@@ -924,7 +924,7 @@ onBeforeRouteLeave(async () => {
   justify-content: space-between;
   gap: 12px;
   padding: 12px 14px;
-  border: 1px solid rgba(245, 158, 11, 0.25);
+  border: 1px solid var(--rt-warning-border);
   border-radius: var(--rt-radius-md);
   background: var(--rt-warning-soft);
   font-size: 12.5px;

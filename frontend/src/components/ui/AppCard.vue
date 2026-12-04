@@ -1,6 +1,9 @@
 <script setup lang="ts">
 /**
  * 通用内容卡片：统一的标题区、右侧操作槽与内边距。
+ *
+ * 表面（玻璃填充 / 发丝描边 / 顶部流光）由全局 `.rt-panel` 提供，
+ * 本组件只负责结构与排布 —— 全站卡片共用同一套面板配方，不各自造一套。
  */
 withDefaults(
   defineProps<{
@@ -16,12 +19,12 @@ withDefaults(
 </script>
 
 <template>
-  <section class="rt-card" :class="{ 'rt-card--interactive': interactive }">
+  <section class="rt-card rt-panel" :class="{ 'rt-card--interactive': interactive }">
     <header v-if="title || subtitle || $slots.extra" class="rt-card__header">
       <div class="rt-card__heading">
         <slot name="icon" />
         <div class="rt-card__heading-text">
-          <h2 v-if="title" class="rt-card__title">{{ title }}</h2>
+          <h2 v-if="title" class="rt-card__title rt-panel-title">{{ title }}</h2>
           <p v-if="subtitle" class="rt-card__subtitle">{{ subtitle }}</p>
         </div>
       </div>
@@ -41,24 +44,20 @@ withDefaults(
 </template>
 
 <style scoped>
+/* 只做排布：表面观感全部来自 .rt-panel，避免两处定义互相打架 */
 .rt-card {
   display: flex;
   flex-direction: column;
-  background: var(--rt-surface);
-  border: 1px solid var(--rt-border);
-  border-radius: var(--rt-radius-lg);
-  box-shadow: var(--rt-shadow-sm);
   min-width: 0;
 }
 
 .rt-card--interactive {
   cursor: pointer;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .rt-card--interactive:hover {
-  border-color: var(--rt-primary-light);
-  box-shadow: var(--rt-shadow-md);
+  border-color: var(--rt-border-strong);
+  box-shadow: var(--rt-shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
 .rt-card__header {
@@ -67,7 +66,7 @@ withDefaults(
   justify-content: space-between;
   gap: 12px;
   padding: 16px 20px;
-  border-bottom: 1px solid var(--rt-border-soft);
+  border-bottom: 1px solid var(--rt-divider);
 }
 
 .rt-card__heading {
@@ -83,9 +82,11 @@ withDefaults(
 
 .rt-card__title {
   margin: 0;
-  font-size: 15px;
+  font-size: 14.5px;
+  line-height: 22px;
   font-weight: 600;
   color: var(--rt-text);
+  letter-spacing: 0.01em;
 }
 
 .rt-card__subtitle {
@@ -113,6 +114,6 @@ withDefaults(
 
 .rt-card__footer {
   padding: 14px 20px;
-  border-top: 1px solid var(--rt-border-soft);
+  border-top: 1px solid var(--rt-divider);
 }
 </style>

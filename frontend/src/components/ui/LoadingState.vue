@@ -69,7 +69,13 @@ withDefaults(
   display: block;
   height: 12px;
   border-radius: var(--rt-radius-sm);
-  background: linear-gradient(90deg, #eef2f7 25%, #f6f8fb 37%, #eef2f7 63%);
+  /* 深色骨架：底色是极淡的白，扫过的高光带一点蓝，避免在黑底上闪成一块灰斑 */
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.04) 25%,
+    rgba(96, 165, 250, 0.14) 37%,
+    rgba(255, 255, 255, 0.04) 63%
+  );
   background-size: 400% 100%;
   animation: rt-shimmer 1.4s ease infinite;
 }

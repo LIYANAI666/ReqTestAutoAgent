@@ -3,6 +3,7 @@
  * 应用外壳：左侧导航 + 顶部栏 + 自适应内容区
  * - 桌面端折叠状态持久化到 localStorage；
  * - 900px 以下侧栏切换为抽屉式覆盖层。
+ * - 内容区承载深空画布（光晕 + 点阵），是整页的光源。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -79,12 +80,14 @@ function toggleSidebar() {
 
     <div class="rt-shell__body">
       <TopBar :collapsed="effectiveCollapsed" @toggle="toggleSidebar" />
-      <main class="rt-content" role="main">
-        <router-view v-slot="{ Component, route }">
-          <transition name="page-fade" mode="out-in">
-            <component :is="Component" :key="route.path" />
-          </transition>
-        </router-view>
+      <main class="rt-content rt-canvas" role="main">
+        <div class="rt-content__inner">
+          <router-view v-slot="{ Component, route }">
+            <transition name="page-fade" mode="out-in">
+              <component :is="Component" :key="route.path" />
+            </transition>
+          </router-view>
+        </div>
       </main>
     </div>
   </div>
@@ -109,8 +112,11 @@ function toggleSidebar() {
   flex: 1;
   min-width: 0;
   overflow: hidden;
+  /* 画布由内容区绘制，外壳只做底色，避免侧栏也被点阵覆盖 */
+  background: var(--rt-bg);
 }
 
+/* 滚动容器：画布背景固定到视口，滚动时内容在光晕上滑过 */
 .rt-content {
   flex: 1;
   min-height: 0;
@@ -118,11 +124,22 @@ function toggleSidebar() {
   padding: var(--rt-content-padding);
 }
 
+/* 内容最宽 1600px 居中：超宽屏上表格行不会被拉成一条细线 */
+.rt-content__inner {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: var(--rt-content-max);
+  margin: 0 auto;
+}
+
 .rt-shell__backdrop {
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: rgba(15, 26, 48, 0.45);
+  background: rgba(3, 6, 13, 0.72);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
 }
 
 /* 移动端：侧栏抽屉化 */

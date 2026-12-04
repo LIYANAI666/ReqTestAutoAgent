@@ -48,8 +48,10 @@ const emit = defineEmits<{
   width: 56px;
   height: 56px;
   margin-bottom: 14px;
-  border-radius: var(--rt-radius-lg);
+  border-radius: 16px;
   background: var(--rt-danger-soft);
+  border: 1px solid var(--rt-danger-border);
+  box-shadow: 0 0 24px -4px rgba(251, 113, 133, 0.45);
 }
 
 .error-icon {
@@ -69,6 +71,6 @@ const emit = defineEmits<{
   max-width: 420px;
   font-size: 13px;
   line-height: 1.6;
-  color: var(--rt-text-2);
+  color: var(--rt-text-3);
 }
 </style>

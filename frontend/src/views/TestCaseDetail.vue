@@ -429,14 +429,15 @@ const goBack = () => {
 }
 
 .detail-skeleton {
-  background: white;
-  border-radius: 12px;
+  background: rgba(15, 24, 39, 0.7);
+  border: 1px solid var(--rt-border);
+  border-radius: var(--rt-radius-md);
   padding: 32px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--rt-shadow-md);
 }
 
 .detail-card {
-  border-radius: 12px;
+  border-radius: var(--rt-radius-md);
 }
 
 .versions-card {
@@ -457,33 +458,33 @@ const goBack = () => {
 .card-title {
   font-size: 18px;
   font-weight: 600;
-  color: #1e293b;
+  color: var(--rt-text);
 }
 
 .text-block {
   white-space: pre-wrap;
   line-height: 1.6;
-  color: #475569;
+  color: var(--rt-text-2);
   font-size: 14px;
 }
 
 .description-section {
   margin-top: 24px;
   padding: 20px;
-  background: #f8fafc;
+  background: rgba(255, 255, 255, 0.045);
   border-radius: 10px;
 }
 
 .description-section h4 {
   font-size: 15px;
   font-weight: 600;
-  color: #1e293b;
+  color: var(--rt-text);
   margin: 0 0 10px 0;
 }
 
 .description-section p {
   font-size: 14px;
-  color: #475569;
+  color: var(--rt-text-2);
   line-height: 1.6;
   margin: 0;
 }
@@ -521,7 +522,7 @@ const goBack = () => {
   transition: background 0.2s ease, transform 0.2s ease;
 }
 .description-section:hover {
-  background: #f0f4f9;
+  background: rgba(255, 255, 255, 0.045);
   transform: translateY(-1px);
 }
 </style>

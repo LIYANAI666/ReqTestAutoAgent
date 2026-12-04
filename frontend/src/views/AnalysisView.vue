@@ -510,7 +510,7 @@ onMounted(loadRecords)
 
 .record.is-active {
   background: var(--rt-primary-soft);
-  border-color: rgba(37, 99, 235, 0.24);
+  border-color: var(--rt-primary-border);
 }
 
 .record__icon {
@@ -638,13 +638,13 @@ onMounted(loadRecords)
 }
 
 .note--warn {
-  border: 1px solid rgba(245, 158, 11, 0.24);
+  border: 1px solid var(--rt-warning-border);
   background: var(--rt-warning-soft);
   color: var(--rt-warning-text);
 }
 
 .note--info {
-  border: 1px solid rgba(37, 99, 235, 0.16);
+  border: 1px solid var(--rt-primary-border);
   background: var(--rt-primary-soft);
   color: var(--rt-primary-dark);
 }

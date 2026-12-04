@@ -609,7 +609,7 @@ onMounted(async () => {
 .task-model-effective,
 .task-models-hint {
   font-size: 12px;
-  color: var(--rt-text-muted, #94a3b8);
+  color: var(--rt-text-3);
 }
 
 @media (max-width: 900px) {
@@ -658,7 +658,7 @@ onMounted(async () => {
 
 .provider.is-active {
   background: var(--rt-primary-soft);
-  border-color: rgba(37, 99, 235, 0.22);
+  border-color: var(--rt-primary-border);
 }
 
 .provider:disabled {
@@ -698,7 +698,7 @@ onMounted(async () => {
 
 .config.is-active {
   background: var(--rt-primary-soft);
-  border-color: rgba(37, 99, 235, 0.22);
+  border-color: var(--rt-primary-border);
 }
 
 .config__body {
@@ -820,12 +820,12 @@ onMounted(async () => {
 }
 
 .test-panel.is-success {
-  border-color: rgba(22, 163, 74, 0.24);
+  border-color: var(--rt-success-border);
   background: var(--rt-success-soft);
 }
 
 .test-panel.is-failed {
-  border-color: rgba(239, 68, 68, 0.22);
+  border-color: var(--rt-danger-border);
   background: var(--rt-danger-soft);
 }
 

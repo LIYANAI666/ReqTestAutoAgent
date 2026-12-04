@@ -1,6 +1,8 @@
 <script setup lang="ts">
 /**
  * 顶部操作栏：导航折叠、面包屑、语言切换、通知、用户菜单。
+ * 视觉：磨砂玻璃吸顶条 —— 半透明 + 重模糊，让画布光晕透上来，
+ * 实底会把页面从中间切开，破坏"一整块连续表面"的观感。
  */
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -138,6 +140,7 @@ async function handleUserCommand(command: string) {
 </template>
 
 <style scoped>
+/* 磨砂条：半透明填充 + 重模糊，让画布光晕从下面透上来 */
 .rt-topbar {
   display: flex;
   align-items: center;
@@ -145,16 +148,21 @@ async function handleUserCommand(command: string) {
   gap: 16px;
   height: var(--rt-header-height);
   padding: 0 20px;
-  background: var(--rt-surface);
+  background: rgba(7, 11, 20, 0.72);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  backdrop-filter: blur(20px) saturate(170%);
   border-bottom: 1px solid var(--rt-border);
   flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  z-index: 20;
 }
 
 .rt-topbar__left,
 .rt-topbar__right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -171,11 +179,11 @@ async function handleUserCommand(command: string) {
 
 .rt-topbar__crumb.is-current {
   color: var(--rt-text);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .rt-topbar__crumb-sep {
-  color: var(--rt-border);
+  color: rgba(120, 170, 255, 0.28);
 }
 
 .rt-icon-btn {
@@ -185,16 +193,18 @@ async function handleUserCommand(command: string) {
   width: 32px;
   height: 32px;
   border: 1px solid transparent;
-  border-radius: var(--rt-radius-md);
+  border-radius: var(--rt-radius-sm);
   background: transparent;
   color: var(--rt-text-2);
   cursor: pointer;
   font-size: 16px;
-  transition: background 0.18s ease, color 0.18s ease;
+  transition: background var(--rt-transition), color var(--rt-transition),
+    border-color var(--rt-transition);
 }
 
 .rt-icon-btn:hover {
-  background: var(--rt-surface-hover);
+  background: var(--rt-glass);
+  border-color: var(--rt-border);
   color: var(--rt-text);
 }
 
@@ -205,18 +215,18 @@ async function handleUserCommand(command: string) {
   height: 30px;
   padding: 0 10px;
   border: 1px solid var(--rt-border);
-  border-radius: var(--rt-radius-md);
-  background: var(--rt-surface);
+  border-radius: var(--rt-radius-sm);
+  background: var(--rt-glass);
   color: var(--rt-text-2);
   font-size: 12px;
   font-family: inherit;
   cursor: pointer;
-  transition: border-color 0.18s ease, color 0.18s ease;
+  transition: border-color var(--rt-transition), color var(--rt-transition);
 }
 
 .rt-lang-btn:hover {
-  border-color: var(--rt-primary-light);
-  color: var(--rt-primary);
+  border-color: var(--rt-primary-border);
+  color: var(--rt-primary-light);
 }
 
 .rt-lang-btn__arrow {
@@ -225,7 +235,7 @@ async function handleUserCommand(command: string) {
 
 .rt-topbar__divider {
   width: 1px;
-  height: 20px;
+  height: 18px;
   background: var(--rt-border);
 }
 
@@ -241,11 +251,12 @@ async function handleUserCommand(command: string) {
   font-family: inherit;
   color: var(--rt-text);
   cursor: pointer;
-  transition: background 0.18s ease;
+  transition: background var(--rt-transition), border-color var(--rt-transition);
 }
 
 .rt-user:hover {
-  background: var(--rt-surface-hover);
+  background: var(--rt-glass);
+  border-color: var(--rt-border);
 }
 
 .rt-user__avatar {
@@ -256,7 +267,8 @@ async function handleUserCommand(command: string) {
   height: 28px;
   border-radius: 50%;
   background: var(--rt-primary-soft);
-  color: var(--rt-primary);
+  border: 1px solid var(--rt-primary-border);
+  color: var(--rt-primary-light);
   font-size: 13px;
   font-weight: 600;
   overflow: hidden;

@@ -1,70 +1,142 @@
 /**
- * 设计令牌（Design Tokens）
- * 全站唯一的颜色、圆角、阴影、间距来源，页面与组件不得再重复定义品牌色。
+ * 设计令牌（Design Tokens）—— "Deep Space Console" 深空控制台
+ *
+ * 全站唯一的颜色、圆角、阴影、间距来源。页面与组件不得再写死色值，一律引用这里。
+ *
+ * 调色板的四条硬规则（改动前务必先读）：
+ *   1. 没有纯黑。画布是 #070B14（偏海军蓝），卡片抬到 #0D1523（+6% 亮度），
+ *      这样卡片才"浮起来"，否则会糊成一块看不见边界的黑。
+ *   2. 深度靠光，不靠阴影。每块面板顶部一条 1px 发丝线 + 画布后方的彩色光晕；
+ *      投影用负扩散（negative spread），避免在黑底上糊出一圈灰雾。
+ *   3. 高亮是窄的。#3B82F6 → #22D3EE 只出现在 1px 线条、选中行、主按钮、KPI 数字上。
+ *      大面积渐变会变成"游戏键盘"。
+ *   4. 对比度实测（对照 #0D1523）：text1 #EAF1FF ≈ 15.6:1、text2 #A9BAD3 ≈ 8.9:1、
+ *      text3 #7A8CA6 ≈ 5.2:1，均达 WCAG AA。
+ *
+ * 变量名沿用 --rt-* 前缀，取值全部映射到深空调色板；
+ * 旧名保留是为了让既有页面无需改动即自动变深色。
  */
 :root {
   /* ===== 品牌色 ===== */
-  --rt-primary: #2563eb;
-  --rt-primary-strong: #1d4ed8;
+  --rt-primary: #3b82f6;
+  --rt-primary-strong: #2563eb;
   --rt-primary-dark: #1e3a8a;
   --rt-primary-light: #60a5fa;
-  --rt-primary-soft: #eff6ff;
-  --rt-primary-glow: rgba(37, 99, 235, 0.16);
+  /* soft 在浅色主题里是浅底，深色主题里必须是"半透明品牌底"，否则白底会炸眼 */
+  --rt-primary-soft: rgba(59, 130, 246, 0.16);
+  --rt-primary-glow: rgba(59, 130, 246, 0.55);
+  --rt-primary-border: rgba(96, 165, 250, 0.34);
 
-  /* ===== 中性色 ===== */
-  --rt-bg: #f5f7fb;
-  --rt-surface: #ffffff;
-  --rt-surface-muted: #f8fafc;
-  --rt-surface-hover: #f1f5f9;
-  --rt-text: #172033;
-  --rt-text-2: #64748b;
-  --rt-text-3: #94a3b8;
-  --rt-border: #e2e8f0;
-  --rt-border-soft: #edf1f7;
+  /* 信号强调色：每一处蓝→青渐变的另一端 */
+  --rt-accent: #22d3ee;
+  --rt-accent-dim: rgba(34, 211, 238, 0.55);
 
-  /* ===== 语义色 ===== */
-  --rt-success: #16a34a;
-  --rt-success-soft: #ecfdf3;
-  --rt-warning: #f59e0b;
-  --rt-warning-soft: #fffbeb;
-  --rt-warning-text: #b45309;
-  --rt-danger: #ef4444;
-  --rt-danger-soft: #fef2f2;
-  --rt-info: #2563eb;
-  --rt-info-soft: #eff6ff;
+  /* ===== 中性表面 ===== */
+  /* bg = 画布底色；surface = 实底卡片色（Element Plus 弹层需要实底，半透明会让下拉菜单透字） */
+  --rt-bg: #070b14;
+  --rt-bg-deep: #050810;
+  --rt-surface: #0d1523;
+  --rt-surface-muted: rgba(255, 255, 255, 0.045);
+  --rt-surface-hover: rgba(96, 165, 250, 0.07);
+  --rt-glass: rgba(255, 255, 255, 0.045);
+  --rt-glass-strong: rgba(255, 255, 255, 0.075);
 
-  /* ===== 侧边导航 ===== */
-  --rt-sidebar-bg: #0e1a30;
-  --rt-sidebar-bg-2: #14243d;
-  --rt-sidebar-text: #a7b6ce;
+  /* ===== 文字 ===== */
+  --rt-text: #eaf1ff;
+  --rt-text-2: #a9bad3;
+  --rt-text-3: #7a8ca6;
+  /* 兼容别名：旧代码里有引用 --rt-text-muted 但令牌表未定义，这里补上避免取值落空 */
+  --rt-text-muted: #7a8ca6;
+
+  /* ===== 描边 ===== */
+  --rt-border: rgba(120, 170, 255, 0.14);
+  --rt-border-soft: rgba(120, 170, 255, 0.09);
+  --rt-border-strong: rgba(120, 170, 255, 0.3);
+  --rt-divider: rgba(120, 170, 255, 0.09);
+
+  /* ===== 语义色（含义固定，只改渲染方式） ===== */
+  --rt-success: #34d399;
+  --rt-success-soft: rgba(52, 211, 153, 0.13);
+  --rt-success-border: rgba(52, 211, 153, 0.3);
+
+  --rt-warning: #fbbf24;
+  --rt-warning-text: #fcd34d;
+  --rt-warning-soft: rgba(251, 191, 36, 0.13);
+  --rt-warning-border: rgba(251, 191, 36, 0.3);
+
+  --rt-danger: #fb7185;
+  --rt-danger-soft: rgba(251, 113, 133, 0.13);
+  --rt-danger-border: rgba(251, 113, 133, 0.3);
+
+  --rt-info: #22d3ee;
+  --rt-info-soft: rgba(34, 211, 238, 0.12);
+  --rt-info-border: rgba(34, 211, 238, 0.28);
+
+  --rt-neutral: #8b9bb4;
+  --rt-neutral-soft: rgba(139, 155, 180, 0.12);
+  --rt-neutral-border: rgba(139, 155, 180, 0.24);
+
+  /* AI 语义：模型输出永远用紫色系，确保"推断"不会被误读成"事实" */
+  --rt-ai: #a78bfa;
+  --rt-ai-soft: rgba(167, 139, 250, 0.14);
+  --rt-ai-border: rgba(167, 139, 250, 0.3);
+
+  /* ===== 侧边导航（void black + 玻璃选中行） ===== */
+  --rt-sidebar-bg: #05070e;
+  --rt-sidebar-bg-2: #05070e;
+  --rt-sidebar-text: #93a5bf;
   --rt-sidebar-text-active: #ffffff;
-  --rt-sidebar-divider: rgba(255, 255, 255, 0.08);
-  --rt-sidebar-hover: rgba(255, 255, 255, 0.06);
-  --rt-sidebar-active: rgba(37, 99, 235, 0.32);
+  --rt-sidebar-divider: rgba(120, 170, 255, 0.12);
+  --rt-sidebar-hover: rgba(96, 165, 250, 0.08);
+  --rt-sidebar-active: rgba(59, 130, 246, 0.2);
+  --rt-sidebar-accent: #38bdf8;
+  --rt-sidebar-glass-sheen: rgba(96, 165, 250, 0.3);
+  --rt-sidebar-glass-edge: rgba(96, 165, 250, 0.4);
 
   /* ===== 尺寸 ===== */
-  --rt-sidebar-width: 232px;
-  --rt-sidebar-width-collapsed: 72px;
-  --rt-header-height: 60px;
+  --rt-sidebar-width: 220px;
+  --rt-sidebar-width-collapsed: 64px;
+  --rt-header-height: 56px;
   --rt-content-padding: 24px;
+  --rt-content-max: 1600px;
 
   --rt-radius-xs: 4px;
   --rt-radius-sm: 6px;
-  --rt-radius-md: 8px;
-  --rt-radius-lg: 12px;
+  --rt-radius-md: 10px;
+  --rt-radius-lg: 14px;
   --rt-radius-pill: 999px;
 
-  --rt-shadow-xs: 0 1px 2px rgba(23, 32, 51, 0.05);
-  --rt-shadow-sm: 0 1px 3px rgba(23, 32, 51, 0.06), 0 1px 2px rgba(23, 32, 51, 0.04);
-  --rt-shadow-md: 0 6px 16px rgba(23, 32, 51, 0.08);
-  --rt-shadow-lg: 0 16px 40px rgba(23, 32, 51, 0.12);
+  /* 黑底上的投影：负扩散 + 低透明度。宽而柔的阴影在深色画布上会变成灰云。 */
+  --rt-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --rt-shadow-sm: 0 12px 28px -20px rgba(0, 0, 0, 0.95);
+  --rt-shadow-md: 0 24px 48px -32px rgba(0, 0, 0, 0.95);
+  --rt-shadow-lg: 0 48px 90px -56px rgba(0, 0, 0, 1);
+  --rt-shadow-pop: 0 18px 44px -12px rgba(0, 0, 0, 0.85);
+  --rt-shadow-glow: 0 0 0 1px rgba(96, 165, 250, 0.28), 0 8px 28px -6px rgba(37, 99, 235, 0.45);
+
+  /* ===== 画布光晕与点阵 ===== */
+  --rt-grid-dot: rgba(120, 170, 255, 0.1);
+  --rt-grid-pitch: 24px;
+  --rt-glow-blue: rgba(59, 130, 246, 0.55);
+  --rt-glow-cyan: rgba(34, 211, 238, 0.45);
+  --rt-glow-soft: rgba(59, 130, 246, 0.16);
 
   /* ===== 字体 ===== */
   --rt-font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
     'Hiragino Sans GB', 'Microsoft YaHei', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --rt-font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  --rt-font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
 
-  /* ===== 渐变（仅用于 AI 强调，不做大面积铺色） ===== */
-  --rt-gradient-primary: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
-  --rt-gradient-soft: linear-gradient(135deg, rgba(37, 99, 235, 0.08) 0%, rgba(79, 70, 229, 0.06) 100%);
+  /* ===== 渐变（只用于主按钮、KPI 数字、品牌字，不做大面积铺色） ===== */
+  --rt-gradient-primary: linear-gradient(135deg, #2563eb 0%, #3b82f6 52%, #22d3ee 130%);
+  --rt-gradient-primary-hover: linear-gradient(135deg, #3b82f6 0%, #60a5fa 52%, #38bdf8 130%);
+  --rt-gradient-soft: linear-gradient(
+    135deg,
+    rgba(59, 130, 246, 0.16) 0%,
+    rgba(34, 211, 238, 0.08) 100%
+  );
+  /* KPI 数字的填充：白 → 冰蓝，让页面上最大的字也是最亮的东西 */
+  --rt-gradient-numeral: linear-gradient(180deg, #ffffff 0%, #dbeafe 48%, #8fc2ff 100%);
+
+  /* ===== 动效 ===== */
+  --rt-transition: 160ms cubic-bezier(0.4, 0, 0.2, 1);
 }

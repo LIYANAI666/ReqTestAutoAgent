@@ -1,8 +1,28 @@
 /**
- * 全局基础样式
- * 只保留：重置、字体、滚动条、通用工具类、路由切换过渡。
- * 主题色见 styles/tokens.css，Element Plus 覆盖见 styles/element-overrides.css。
+ * 全局基础样式 —— "Deep Space Console" 深空控制台
+ *
+ * 只保留：重置、字体、画布、通用面板配方、状态样式、滚动条、路由过渡。
+ * 颜色一律来自 styles/tokens.css；Element Plus 覆盖见 styles/element-overrides.css。
+ *
+ * 设计规则（与参考视觉保持一致）：
+ * - 近黑海军蓝画布 + 三处固定光晕 + 24px 点阵。面板是半透明的，
+ *   光晕会从面板后面透出来 —— 这才让"玻璃"读起来像玻璃，而不是灰盒子。
+ * - 深度 = 顶部 1px 发丝线 + 负扩散投影，不用灰色晕边。
+ * - 高亮是窄的：1px 流光、选中行、主按钮、KPI 数字。渐变面积刻意做小。
+ * - 全站可见键盘焦点（WCAG 2.4.7），焦点环用青色，避免与蓝色"选中态"混淆。
+ * - 尊重 prefers-reduced-motion（WCAG 2.3.3）：装饰性流动动画完全停止。
  */
+
+/**
+ * 字体说明：参考视觉用的是 Inter + JetBrains Mono。
+ * 这里不写 @import 远程字体 —— 构建/测试环境无外网时，CSS 解析器会去抓
+ * fonts.googleapis.com，抓不到就报错并可能让测试文件收集失败。
+ * 需要精确还原时，把这两个字体装到本机或自托管后由 --rt-font-family 覆盖即可。
+ */
+
+/* -------------------------------------------------------------------------- */
+/* 重置与基础                                                                  */
+/* -------------------------------------------------------------------------- */
 
 * {
   margin: 0;
@@ -19,22 +39,12 @@ body,
 body {
   font-family: var(--rt-font-family);
   font-size: 14px;
-  line-height: 1.5;
-  color: var(--rt-text);
+  line-height: 22px;
+  color: var(--rt-text-2);
   background-color: var(--rt-bg);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-}
-
-/* 键盘可访问性：保留清晰的焦点环 */
-:focus-visible {
-  outline: 2px solid var(--rt-primary);
-  outline-offset: 2px;
-}
-
-/* 页面容器：间距由各页面内的卡片栅格控制，这里只约束收缩行为 */
-.rt-page {
-  min-width: 0;
+  color-scheme: dark;
 }
 
 h1,
@@ -42,14 +52,68 @@ h2,
 h3,
 h4 {
   color: var(--rt-text);
+  font-weight: 600;
 }
 
 a {
-  color: var(--rt-primary);
+  color: var(--rt-primary-light);
   text-decoration: none;
 }
 
-/* 滚动条 */
+a:hover {
+  color: #93c5fd;
+}
+
+code,
+kbd,
+pre,
+.rt-mono {
+  font-family: var(--rt-font-mono);
+}
+
+/* 数字必须等宽：统计值与表格里的数字跳动会让人以为数据在变 */
+.rt-num,
+.rt-stat-value {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: rgba(59, 130, 246, 0.42);
+  color: #ffffff;
+}
+
+/* 图标不被压缩 */
+.el-icon,
+svg {
+  flex-shrink: 0;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 可访问性                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/* 用青色而非蓝色：在这套调色板里蓝色代表"选中"，蓝色焦点环会和选中行混淆 */
+:focus-visible {
+  outline: 2px solid var(--rt-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 滚动条                                                                      */
+/* -------------------------------------------------------------------------- */
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -60,34 +124,528 @@ a {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 4px;
+  background: rgba(120, 170, 255, 0.18);
+  border-radius: var(--rt-radius-pill);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: rgba(120, 170, 255, 0.34);
 }
 
-/* 图标不被压缩 */
-.el-icon,
-svg {
-  flex-shrink: 0;
+/* -------------------------------------------------------------------------- */
+/* 画布                                                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * 画布是整页的光源。
+ * 三处光晕（左上蓝、右上青、下方紫）+ 一层 24px 点阵，固定到视口，
+ * 这样长页面滚到最底部也有光 —— 平铺的纯色深色主题一眼就能看出"一整块黑"。
+ */
+.rt-canvas {
+  position: relative;
+  background-color: var(--rt-bg);
+  background-image:
+    radial-gradient(900px 540px at 6% -12%, rgba(37, 99, 235, 0.36), transparent 62%),
+    radial-gradient(820px 520px at 98% 2%, rgba(34, 211, 238, 0.2), transparent 64%),
+    radial-gradient(1100px 640px at 58% 112%, rgba(124, 58, 237, 0.2), transparent 62%),
+    radial-gradient(760px 420px at 42% 34%, rgba(59, 130, 246, 0.1), transparent 70%),
+    radial-gradient(var(--rt-grid-dot) 1px, transparent 1px);
+  background-size: auto, auto, auto, auto, var(--rt-grid-pitch) var(--rt-grid-pitch);
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat;
+  background-attachment: fixed;
 }
 
-/* 既有页面使用的尺寸工具类 */
-.w-4 { width: 1rem; }
-.h-4 { height: 1rem; }
-.w-5 { width: 1.25rem; }
-.h-5 { height: 1.25rem; }
-.w-6 { width: 1.5rem; }
-.h-6 { height: 1.5rem; }
-.w-10 { width: 2.5rem; }
-.h-10 { height: 2.5rem; }
-.w-12 { width: 3rem; }
-.h-12 { height: 3rem; }
-.text-gray-400 { color: var(--rt-text-3); }
+/* 顶栏与画布交界处的一道发丝光 —— 这条接缝是"机加工感"的来源 */
+.rt-canvas::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(96, 165, 250, 0.55),
+    rgba(34, 211, 238, 0.35),
+    transparent
+  );
+  pointer-events: none;
+  z-index: 2;
+}
 
-/* 路由切换过渡 */
+/* -------------------------------------------------------------------------- */
+/* 页面骨架                                                                    */
+/* -------------------------------------------------------------------------- */
+
+.rt-page {
+  min-width: 0;
+}
+
+.rt-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.rt-page-title {
+  font-size: 21px;
+  line-height: 30px;
+  font-weight: 600;
+  color: var(--rt-text);
+  letter-spacing: -0.2px;
+  text-shadow: 0 0 24px rgba(96, 165, 250, 0.18);
+}
+
+.rt-page-subtitle {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--rt-text-3);
+  margin-top: 2px;
+}
+
+.rt-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 玻璃面板配方                                                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * 全站唯一的卡片配方，所有页面共用。
+ * 填充：自上而下的白色渐变 5.5% → 1.8%，渐变（而非纯 alpha）让上边缘"接光"。
+ * 描边：1px 蓝调发丝线 + 内嵌 1px 顶部高光。
+ * 流光：::before 是顶部一条缓慢移动的 1px 光缝 —— 全站唯一常驻动画，
+ *       因此压在 24% 透明度、9s 周期。
+ */
+.rt-panel {
+  position: relative;
+  background-color: rgba(15, 24, 39, 0.7);
+  background-image:
+    /* 角落受光：与画布光晕同一个左上光源。纯平填充是"半成品深色主题"的破绽 */
+    radial-gradient(130% 90% at 0% 0%, rgba(147, 197, 253, 0.1), transparent 58%),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.055) 0%,
+      rgba(255, 255, 255, 0.016) 62%,
+      rgba(255, 255, 255, 0.008) 100%
+    );
+  border: 1px solid var(--rt-border);
+  border-radius: var(--rt-radius-md);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: var(--rt-shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: border-color var(--rt-transition), box-shadow var(--rt-transition);
+}
+
+.rt-panel::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 12%;
+  right: 12%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(96, 165, 250, 0.85),
+    rgba(34, 211, 238, 0.65),
+    transparent
+  );
+  background-size: 60% 100%;
+  background-repeat: no-repeat;
+  animation: rt-flow 9s linear infinite;
+  opacity: 0.5;
+  pointer-events: none;
+  border-radius: 1px;
+}
+
+@keyframes rt-flow {
+  0% {
+    background-position: -60% 0;
+  }
+  100% {
+    background-position: 160% 0;
+  }
+}
+
+/* 面板标题前的小青方块 —— 卡片、KPI、品牌标共用的唯一重复母题 */
+.rt-panel-title::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 9px;
+  margin-bottom: 2px;
+  border-radius: 1px;
+  background: linear-gradient(135deg, #7dd3fc, var(--rt-accent));
+  box-shadow: 0 0 8px rgba(34, 211, 238, 0.8);
+  vertical-align: middle;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 状态胶囊                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * 胶囊是"色调玻璃"：12–16% 色调填充 + 色调文字 + 色调描边。
+ * 浅色主题那种实心粉彩小标签放在深蓝上会刺眼。
+ */
+.rt-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--rt-radius-pill);
+  border: 1px solid transparent;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.rt-tag-sm {
+  height: 20px;
+  padding: 0 7px;
+  font-size: 11.5px;
+}
+
+/* 圆点承载满强度的色调，即使标签文字刻意低对比，也能一眼扫出色调 */
+.rt-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: 0 0 5px;
+  box-shadow: 0 0 6px currentColor;
+}
+
+.rt-tone-success {
+  background: var(--rt-success-soft);
+  color: var(--rt-success);
+  border-color: var(--rt-success-border);
+}
+.rt-tone-danger {
+  background: var(--rt-danger-soft);
+  color: var(--rt-danger);
+  border-color: var(--rt-danger-border);
+}
+.rt-tone-warning {
+  background: var(--rt-warning-soft);
+  color: var(--rt-warning-text);
+  border-color: var(--rt-warning-border);
+}
+.rt-tone-info {
+  background: var(--rt-info-soft);
+  color: var(--rt-info);
+  border-color: var(--rt-info-border);
+}
+.rt-tone-neutral {
+  background: var(--rt-neutral-soft);
+  color: var(--rt-neutral);
+  border-color: var(--rt-neutral-border);
+}
+.rt-tone-ai {
+  background: var(--rt-ai-soft);
+  color: var(--rt-ai);
+  border-color: var(--rt-ai-border);
+}
+.rt-tone-primary {
+  background: var(--rt-primary-soft);
+  color: var(--rt-primary-light);
+  border-color: var(--rt-primary-border);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 指标读数                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * KPI 读数：结构承载含义，装饰承载"仪表感"。
+ * - 数字是唯一的大元素，用等宽字体，六张卡的数位才会竖向对齐；
+ * - 数字填充白→冰蓝渐变，让页面上最大的字也是最亮的东西；
+ * - 顶部一条 38×2px 的点亮横线承载语义色。
+ */
+.rt-stat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 18px 18px 14px;
+  cursor: default;
+  overflow: hidden;
+}
+
+.rt-stat::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--rt-tone, var(--rt-border-strong)) 5%,
+    transparent 64%
+  );
+  box-shadow: 0 0 10px -2px var(--rt-tone, transparent);
+}
+
+.rt-stat.tone-primary {
+  --rt-tone: #3b82f6;
+}
+.rt-stat.tone-success {
+  --rt-tone: #34d399;
+}
+.rt-stat.tone-danger {
+  --rt-tone: #fb7185;
+}
+.rt-stat.tone-warning {
+  --rt-tone: #fbbf24;
+}
+.rt-stat.tone-info {
+  --rt-tone: #22d3ee;
+}
+
+.rt-stat.is-clickable {
+  cursor: pointer;
+}
+
+.rt-stat.is-clickable:hover {
+  border-color: var(--rt-border-strong);
+}
+
+.rt-stat-label {
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rt-text-3);
+}
+
+.rt-stat-value {
+  margin-top: 10px;
+  font-family: var(--rt-font-mono);
+  font-size: 34px;
+  line-height: 40px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  background: var(--rt-gradient-numeral);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 18px rgba(96, 165, 250, 0.35));
+}
+
+.rt-stat-value.is-empty {
+  background: none;
+  color: var(--rt-text-3);
+  filter: none;
+}
+
+.rt-stat-suffix {
+  font-size: 15px;
+  font-weight: 500;
+  margin-left: 3px;
+  background: linear-gradient(180deg, #93c5fd, #22d3ee);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.rt-stat-hint {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--rt-divider);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--rt-text-3);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 日志 / 代码面板                                                             */
+/* -------------------------------------------------------------------------- */
+
+/* 比卡片再暗一档，读起来像玻璃面板上挖出的"终端切口" */
+.rt-log {
+  background: var(--rt-bg-deep);
+  border: 1px solid var(--rt-border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  font-family: var(--rt-font-mono);
+  font-size: 12px;
+  line-height: 20px;
+  color: #b6c6dc;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 400px;
+  overflow-y: auto;
+  box-shadow: inset 0 0 40px rgba(37, 99, 235, 0.1);
+}
+
+.rt-log .log-error {
+  color: #fda4af;
+}
+.rt-log .log-warn {
+  color: #fcd34d;
+}
+.rt-log .log-ok {
+  color: #6ee7b7;
+}
+.rt-log .log-dim {
+  color: #64748b;
+}
+
+/* 详情块里的小号字段名（分析输出、证据面板、人工结论表单） */
+.rt-field-label {
+  font-size: 11.5px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--rt-text-3);
+  margin-bottom: 4px;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 状态：空 / 错误 / 骨架                                                      */
+/* -------------------------------------------------------------------------- */
+
+.rt-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 40px 20px;
+  gap: 4px;
+}
+
+.rt-state.is-compact {
+  padding: 24px 16px;
+}
+
+.rt-state-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  margin-bottom: 8px;
+  border: 1px solid transparent;
+}
+
+.rt-state-icon.is-empty {
+  background: var(--rt-primary-soft);
+  border-color: var(--rt-primary-border);
+  color: var(--rt-primary-light);
+  box-shadow: 0 0 24px -4px rgba(59, 130, 246, 0.55);
+}
+
+.rt-state-icon.is-error {
+  background: var(--rt-danger-soft);
+  border-color: var(--rt-danger-border);
+  color: var(--rt-danger);
+  box-shadow: 0 0 24px -4px rgba(251, 113, 133, 0.45);
+}
+
+.rt-state-icon.is-neutral {
+  background: var(--rt-neutral-soft);
+  border-color: var(--rt-neutral-border);
+  color: var(--rt-neutral);
+}
+
+.rt-state-title {
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--rt-text);
+}
+
+.rt-state-desc {
+  font-size: 12.5px;
+  line-height: 20px;
+  color: var(--rt-text-3);
+  max-width: 380px;
+}
+
+.rt-skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.04) 25%,
+    rgba(96, 165, 250, 0.14) 37%,
+    rgba(255, 255, 255, 0.04) 63%
+  );
+  background-size: 400% 100%;
+  animation: rt-shimmer 1.4s ease infinite;
+  border-radius: 5px;
+  height: 14px;
+}
+
+@keyframes rt-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 既有页面使用的尺寸工具类                                                    */
+/* -------------------------------------------------------------------------- */
+
+.w-4 {
+  width: 1rem;
+}
+.h-4 {
+  height: 1rem;
+}
+.w-5 {
+  width: 1.25rem;
+}
+.h-5 {
+  height: 1.25rem;
+}
+.w-6 {
+  width: 1.5rem;
+}
+.h-6 {
+  height: 1.5rem;
+}
+.w-10 {
+  width: 2.5rem;
+}
+.h-10 {
+  height: 2.5rem;
+}
+.w-12 {
+  width: 3rem;
+}
+.h-12 {
+  height: 3rem;
+}
+.text-gray-400 {
+  color: var(--rt-text-3);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 路由切换过渡                                                                */
+/* -------------------------------------------------------------------------- */
+
 .page-fade-enter-active,
 .page-fade-leave-active {
   transition: opacity 0.18s ease, transform 0.18s ease;
@@ -101,14 +659,4 @@ svg {
 .page-fade-leave-to {
   opacity: 0;
   transform: translateY(-6px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
 }

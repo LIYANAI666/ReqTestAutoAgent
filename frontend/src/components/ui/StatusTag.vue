@@ -76,53 +76,64 @@ const resolved = computed<{ tone: Tone; label: string }>(() => {
 </template>
 
 <style scoped>
+/**
+ * 胶囊是"色调玻璃"：12–16% 色调填充 + 色调文字 + 色调描边。
+ * 浅色主题那种实心粉彩小标签放在深蓝上会刺眼，所以一律改成半透明。
+ */
 .rt-status-tag {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 8px;
-  border-radius: var(--rt-radius-sm);
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--rt-radius-pill);
   font-size: 12px;
   font-weight: 500;
-  line-height: 1.6;
+  line-height: 1;
   white-space: nowrap;
+  vertical-align: middle;
   border: 1px solid transparent;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
 }
 
+/* 圆点承载满强度色调，即使标签文字刻意低对比也能一眼扫出色调 */
 .rt-status-tag__dot {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
+  flex: 0 0 5px;
   border-radius: 50%;
   background: currentColor;
+  box-shadow: 0 0 6px currentColor;
 }
 
 .rt-status-tag--primary {
-  color: var(--rt-primary);
+  color: var(--rt-primary-light);
   background: var(--rt-primary-soft);
-  border-color: rgba(37, 99, 235, 0.16);
+  border-color: var(--rt-primary-border);
 }
 
 .rt-status-tag--success {
   color: var(--rt-success);
   background: var(--rt-success-soft);
-  border-color: rgba(22, 163, 74, 0.16);
+  border-color: var(--rt-success-border);
 }
 
 .rt-status-tag--warning {
-  color: var(--rt-warning);
+  color: var(--rt-warning-text);
   background: var(--rt-warning-soft);
-  border-color: rgba(245, 158, 11, 0.2);
+  border-color: var(--rt-warning-border);
 }
 
 .rt-status-tag--danger {
   color: var(--rt-danger);
   background: var(--rt-danger-soft);
-  border-color: rgba(239, 68, 68, 0.16);
+  border-color: var(--rt-danger-border);
 }
 
 .rt-status-tag--neutral {
-  color: var(--rt-text-2);
-  background: var(--rt-surface-muted);
-  border-color: var(--rt-border);
+  color: var(--rt-neutral);
+  background: var(--rt-neutral-soft);
+  border-color: var(--rt-neutral-border);
 }
 </style>

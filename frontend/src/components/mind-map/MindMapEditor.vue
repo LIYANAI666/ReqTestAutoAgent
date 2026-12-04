@@ -309,8 +309,8 @@ defineExpose({
   width: 100%;
   height: 100%;
   min-height: 480px;
-  border: 1px solid #e4e7ed;
+  border: 1px solid var(--rt-border);
   border-radius: 6px;
-  background: #fafafa;
+  background: rgba(255, 255, 255, 0.045);
 }
 </style>
