@@ -32,6 +32,14 @@ import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# 自动加载项目根 .env（Key 已在 .env 中时无需再手动 set；环境变量优先，不覆盖已有值）
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv(ROOT / ".env", override=False)
+except Exception:  # dotenv 缺失时保持原有「手动 set 环境变量」用法
+    pass
+
 
 def log(msg: str) -> None:
     print(f"[{datetime.now():%H:%M:%S}] {msg}", flush=True)
@@ -71,6 +79,11 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=8123)
     parser.add_argument("--keep-db", action="store_true")
     parser.add_argument("--timeout", type=float, default=900.0, help="单次生成请求超时（秒）")
+    parser.add_argument(
+        "--logic-critic",
+        action="store_true",
+        help="启用逻辑反转 LLM 复核轮（每用例一次额外 LLM 调用，成本 +20%%）",
+    )
     args = parser.parse_args()
 
     api_key = (os.getenv("LLM_API_KEY") or "").strip()
@@ -97,11 +110,13 @@ def main() -> int:
         "LOG_LEVEL": "WARNING",
         "CACHE_ENABLED": "false",
         "PYTHONUTF8": "1",
+        "LOGIC_CRITIC_ENABLED": "true" if args.logic_critic else "false",
     })
 
     base = f"http://127.0.0.1:{args.port}"
     log(f"需求文件：{requirement_path.name}（{len(requirement_text)} 字）")
-    log(f"模型：{os.getenv('LLM_MODEL', '<默认>')} @ {os.getenv('LLM_BASE_URL', '<默认>')}")
+    log(f"模型：{os.getenv('LLM_MODEL', '<默认>')} @ {os.getenv('LLM_BASE_URL', '<默认>')}"
+        f"；LLM 复核轮 {'开启' if args.logic_critic else '关闭'}")
 
     server = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "api.main:app",
@@ -316,6 +331,31 @@ def main() -> int:
                 for item in (logic.get("conflicts") or [])[:5]:
                     log(f"  {item['case']} [{item.get('kind')}] 断言「{item['assertion'][:36]}」"
                         f" ↔ 需求「{item['clause'][:36]}」")
+
+                # LLM 复核轮：兜住规则四通道漏掉的近义改写反转。它只做「概率性兜底」，
+                # 不参与闸门判定（避免误报误杀），只统计并与规则结果并列输出供人工核对。
+                critic = logic.get("critic") or {}
+                if critic.get("enabled"):
+                    findings = critic.get("findings") or []
+                    log(f"LLM 复核轮：检查 {critic.get('checked')} 条用例，"
+                        f"判反转 {critic.get('reversal_count')} 条")
+                    # 检查数为 0 时必须暴露失败原因，否则会被误读成「没有反转」
+                    for err in (critic.get("errors") or []):
+                        log(f"  [复核失败] {err}")
+                    for item in findings[:10]:
+                        log(f"  {item['case']} [llm_critic/{item.get('confidence')}] "
+                            f"{item.get('reason') or '（无理由）'}")
+                    # 与规则通道的互补性：critic 报的用例里有多少规则没抓到
+                    rule_cases = {c.get("case") for c in (logic.get("conflicts") or [])}
+                    novel = [f for f in findings if f.get("case") not in rule_cases]
+                    log(f"  其中规则四通道未命中的 {len(novel)} 条（复核轮增量召回）")
+                    report["steps"]["fidelity"]["logic_critic"] = {
+                        "checked": critic.get("checked"),
+                        "reversal_count": critic.get("reversal_count"),
+                        "novel_vs_rules": len(novel),
+                        "errors": critic.get("errors") or [],
+                        "findings": findings,
+                    }
 
             if gate and not gate.get("passed"):
                 report["verdict"] = "fidelity_failed"

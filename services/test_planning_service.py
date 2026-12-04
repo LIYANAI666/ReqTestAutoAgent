@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 
 from utils.requirement_facts import audit_cases, quality_gate
 from utils.logic_conflicts import detect_logic_conflicts, extract_rule_clauses
+from utils.logic_critic import run_logic_critic
 
 # 测试设计方法：key → (中文名, 基准用例数, 选择理由)
 METHODS: Dict[str, Dict[str, Any]] = {
@@ -286,6 +287,9 @@ def validate_cases(
     # 不依赖事实卡，只要给了原文就能查。
     if requirement_text:
         logic = detect_logic_conflicts(cases, extract_rule_clauses(requirement_text), requirement_text)
+        # LLM 复核轮：兜住规则四通道抓不到的同义/近义改写反转。默认关闭，
+        # 失败静默降级，产物并入 logic.critic 用独立 kind 标记，不污染规则通道基线。
+        logic["critic"] = run_logic_critic(cases, requirement_text)
         report["logic"] = logic
 
     if facts:

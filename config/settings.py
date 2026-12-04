@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     LLM_TEMPERATURE: float = 0.7
     LLM_MAX_TOKENS: int = 2000
     LLM_TIMEOUT: int = 60
+
+    # 逻辑反转 LLM 复核轮（兜住规则法抓不到的同义/近义改写反转）
+    LOGIC_CRITIC_ENABLED: bool = False
     
     # Prompt 治理
     PROMPTS_ENABLED: bool = True  # 是否使用 config/prompts.yaml 覆盖内置模板
