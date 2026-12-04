@@ -8,6 +8,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from utils.requirement_facts import audit_cases, quality_gate
+from utils.logic_conflicts import detect_logic_conflicts, extract_rule_clauses
 
 # 测试设计方法：key → (中文名, 基准用例数, 选择理由)
 METHODS: Dict[str, Dict[str, Any]] = {
@@ -280,7 +281,20 @@ def validate_cases(
     if facts:
         fidelity = audit_cases(cases, facts, requirement_text)
         report["fidelity"] = fidelity
-        report["quality_gate"] = quality_gate({**report, **fidelity})
+
+    # 逻辑反转：参数全对但语义读反（PRD「运行中均可修正」→ 用例「修正被禁止」）。
+    # 不依赖事实卡，只要给了原文就能查。
+    if requirement_text:
+        logic = detect_logic_conflicts(cases, extract_rule_clauses(requirement_text), requirement_text)
+        report["logic"] = logic
+
+    if facts:
+        gate_input = {
+            **report,
+            **(report.get("fidelity") or {}),
+            "logic_conflict_ratio": (report.get("logic") or {}).get("conflict_ratio", 0.0),
+        }
+        report["quality_gate"] = quality_gate(gate_input)
         # 一致性缺陷只作为提示项，不改变 valid 计数（避免误杀合法测试数据）；
         # title 留空，避免被 persist_results 的「按标题过滤」误当成用例标题
         if fidelity.get("fabricated_entity_cases"):
@@ -303,5 +317,16 @@ def validate_cases(
                     for item in fidelity["ungrounded_cases"][:5]
                 ],
             })
+
+    if report.get("logic", {}).get("conflicts"):
+        issues.append({
+            "case": "logic",
+            "kind": "逻辑反转",
+            "title": "",
+            "problems": [
+                f"{item['case']}: 断言「{item['assertion']}」与需求「{item['clause']}」极性相反"
+                for item in report["logic"]["conflicts"][:8]
+            ],
+        })
 
     return report

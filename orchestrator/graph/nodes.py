@@ -663,6 +663,7 @@ def validate_generated_cases(state: Dict[str, Any]) -> Dict[str, Any]:
             "invalid": report["invalid"],
             "coverage": report["coverage_ratio"],
             "anchor_ratio": report.get("fidelity", {}).get("anchor_ratio"),
+            "logic_conflicts": (report.get("logic") or {}).get("conflict_count", 0),
             "gate": report.get("quality_gate", {}).get("passed"),
         })],
     }

@@ -297,8 +297,9 @@ def main() -> int:
 
             # 需求一致性：结构完整不等于业务可用（历史缺陷：131 条全判有效，实际三成参数与原文不符）
             fidelity = validation.get("fidelity") or {}
+            logic = validation.get("logic") or {}
             gate = validation.get("quality_gate") or {}
-            report["steps"]["fidelity"] = {"fidelity": fidelity, "gate": gate}
+            report["steps"]["fidelity"] = {"fidelity": fidelity, "gate": gate, "logic": logic}
             if fidelity:
                 log(f"一致性：锚点覆盖 {fidelity.get('anchor_ratio')} "
                     f"未锚定参数用例占比 {fidelity.get('ungrounded_ratio')} "
@@ -309,9 +310,16 @@ def main() -> int:
                 if fidelity.get("missing_anchors"):
                     log(f"  未被沿用的原文锚点：{fidelity['missing_anchors'][:8]}")
 
+            if logic:
+                log(f"逻辑一致性：{logic.get('conflict_count')} 条断言与需求极性相反 "
+                    f"（{logic.get('by_kind')}，检查 {logic.get('checked_assertions')} 个断言）")
+                for item in (logic.get("conflicts") or [])[:5]:
+                    log(f"  {item['case']} [{item.get('kind')}] 断言「{item['assertion'][:36]}」"
+                        f" ↔ 需求「{item['clause'][:36]}」")
+
             if gate and not gate.get("passed"):
                 report["verdict"] = "fidelity_failed"
-                fail(f"需求一致性闸门未通过（用例已生成，但参数/实体与原文不符）：{gate.get('failures')}", 3)
+                fail(f"需求一致性闸门未通过（用例已生成，但参数/实体/逻辑与原文不符）：{gate.get('failures')}", 3)
 
             report["verdict"] = "passed"
             exit_code = 0

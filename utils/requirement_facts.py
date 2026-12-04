@@ -323,6 +323,7 @@ def quality_gate(report: Dict[str, Any], thresholds: Optional[Dict[str, float]] 
         "anchor_ratio": 0.5,
         "ungrounded_ratio": 0.15,
         "fabricated_ratio": 0.05,
+        "logic_conflict_ratio": 0.02,
     }
     if thresholds:
         limits.update(thresholds)
@@ -333,6 +334,12 @@ def quality_gate(report: Dict[str, Any], thresholds: Optional[Dict[str, float]] 
         ("anchor_ratio", float(report.get("anchor_ratio") or 0.0), limits["anchor_ratio"], ">="),
         ("ungrounded_ratio", float(report.get("ungrounded_ratio") or 0.0), limits["ungrounded_ratio"], "<="),
         ("fabricated_ratio", fabricated_ratio, limits["fabricated_ratio"], "<="),
+        (
+            "logic_conflict_ratio",
+            float(report.get("logic_conflict_ratio") or 0.0),
+            limits["logic_conflict_ratio"],
+            "<=",
+        ),
     ]
     failures = [
         {"metric": name, "value": round(value, 4), "limit": limit, "op": op}
