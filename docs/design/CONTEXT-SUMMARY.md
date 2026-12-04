@@ -65,6 +65,15 @@
 - 前端 `utils/workflowFeedback.ts`：失败弹窗（余额不足→「去模型管理」/models）、质量弹窗（gate/fidelity/logic/critic→「去用例库查看」/testcases）
 - 已用真实 402 端到端验证通过
 
+## 七之三、前端视觉改造（深空控制台风格）
+
+- 目标：与参考产品 `E:\学习课件\TestPulse Auto`（线上 `http://223.4.179.237:8081`）视觉一致；参考是 React+AntD，本项目 Vue+Element Plus，**只对齐视觉不换框架**
+- 策略：全站颜色走 `--rt-*` 令牌 → **只重写 `styles/tokens.css` 取值、保留变量名**，页面自动转深色，再逐层改画布/EP 覆盖/外壳/原子组件/页面
+- 已改：`tokens.css`（深空调色板）、`style.css`（三点光晕+点阵画布、玻璃卡片）、`element-overrides.css`（527 行深色覆盖）+ `main.ts` 挂 dark、`layouts/*`、`components/ui/*`、`Login.vue`（顶部品牌栏 + 01/02/03 等宽序号 + 底部等宽事实条）、`DashboardView`、`SettingsView`
+- 顺带修：范围日期选择器被 `el-input__wrapper` 的 `flex-grow:1` 撑满整行；设置页「主题外观」文案与实际主题矛盾
+- 坑：`@import` 远程字体让 vitest 解析 CSS 时联网失败 → 改本地字体栈；沙箱内 `vite dev` 因依赖重优化触发批量删除保护 → 用 `vite preview` 托管 `dist` 验证；Python playwright 需 `executable_path` 指向 chromium-1255
+- 验证：`vue-tsc` 0 错误、前端 60 passed、build 成功、Playwright 逐页截图并与参考站点实拍比对
+
 ## 八、关键路径速查
 
 | 用途 | 路径 |
@@ -73,6 +82,9 @@
 | LLM 复核轮 | `utils/logic_critic.py` |
 | LLM 错误分类 | `utils/llm_errors.py` |
 | 前端反馈弹窗 | `frontend/src/utils/workflowFeedback.ts` |
+| 前端设计令牌（深空） | `frontend/src/styles/tokens.css` |
+| 前端全局画布样式 | `frontend/src/style.css` |
+| Element Plus 深色覆盖 | `frontend/src/styles/element-overrides.css` |
 | 其单元测试 | `tests/unit/test_logic_conflicts.py`、`test_logic_critic.py`、`test_llm_errors.py` |
 | 实现状态表 | `docs/IMPLEMENTATION_STATUS.md` |
 | 项目结构 | `docs/PROJECT_STRUCTURE.md` / `README.md` |
