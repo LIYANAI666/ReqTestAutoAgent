@@ -661,17 +661,6 @@ onMounted(() => {
           </div>
         </div>
       </div>
-
-      <dl class="fact-row">
-        <div class="fact">
-          <dt>{{ t('login.factFormats') }}</dt>
-          <dd>{{ t('login.factFormatsValue') }}</dd>
-        </div>
-        <div class="fact">
-          <dt>{{ t('login.factChecks') }}</dt>
-          <dd>{{ t('login.factChecksValue') }}</dd>
-        </div>
-      </dl>
     </div>
     
     <div class="login-right">
@@ -1349,31 +1338,6 @@ onMounted(() => {
   line-height: 1.65;
   margin: 0;
   color: var(--rt-text-3);
-}
-
-/* 底部事实条：等宽读数，替代营销式统计数字 */
-.fact-row {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  gap: 48px;
-  margin: 44px 0 0;
-  padding-top: 22px;
-  border-top: 1px solid var(--rt-border);
-}
-
-.fact dt {
-  font-size: 11.5px;
-  letter-spacing: 0.06em;
-  color: var(--rt-text-3);
-}
-
-.fact dd {
-  margin: 7px 0 0;
-  font-family: var(--rt-font-mono);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--rt-text-2);
 }
 
 /* ---- 右栏：凭证卡 ---- */
@@ -2242,10 +2206,6 @@ onMounted(() => {
 
   .logo-text h1 {
     font-size: 30px;
-  }
-
-  .fact-row {
-    margin-top: 28px;
   }
 
   .feature-section {
