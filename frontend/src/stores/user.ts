@@ -36,6 +36,8 @@ export const useUserStore = defineStore('user', () => {
   const token = ref(localStorage.getItem('token') || '')
 
   const isLoggedIn = computed(() => !!token.value && !!user.value)
+  /** 访客身份：用于顶栏显示「访客」并隐藏账号类操作。 */
+  const isGuest = computed(() => user.value?.role === 'guest')
 
   async function loginByUsername(username: string, password: string): Promise<{ success: boolean; needRegister?: boolean; message?: string }> {
     try {
@@ -98,6 +100,24 @@ export const useUserStore = defineStore('user', () => {
     } catch (error) {
       console.error('Email login failed:', error)
       return false
+    }
+  }
+
+  /** 跳过登录：以访客身份进入（后端签发真实 token，非纯前端假登录）。 */
+  async function loginAsGuest(): Promise<{ success: boolean; message?: string }> {
+    try {
+      const response = await authApi.guestLogin()
+      if (response.success && response.data) {
+        handleLoginSuccess(response.data)
+        return { success: true }
+      }
+      return { success: false, message: response.message || '访客登录失败' }
+    } catch (error: any) {
+      console.error('Guest login failed:', error)
+      const responseData = error?.response?.data
+      const message =
+        responseData?.message || responseData?.detail || error?.message || '访客登录失败'
+      return { success: false, message }
     }
   }
 
@@ -164,9 +184,11 @@ export const useUserStore = defineStore('user', () => {
     user,
     token,
     isLoggedIn,
+    isGuest,
     loginByUsername,
     loginByPhone,
     loginByEmail,
+    loginAsGuest,
     logout,
     initFromStorage,
     fetchCurrentUser

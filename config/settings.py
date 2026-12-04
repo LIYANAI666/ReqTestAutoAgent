@@ -49,6 +49,12 @@ class Settings(BaseSettings):
 
     # 逻辑反转 LLM 复核轮（兜住规则法抓不到的同义/近义改写反转）
     LOGIC_CRITIC_ENABLED: bool = False
+
+    # 访客登录（登录页「跳过登录」）：以共享访客账号签发真实 token。
+    # 关闭后 /api/v1/auth/guest 返回 403，登录页也不显示入口。
+    # 注意：访客可正常调用业务接口（数据落在访客账号内），会消耗 LLM 额度。
+    GUEST_LOGIN_ENABLED: bool = True
+    GUEST_USERNAME: str = "guest"
     
     # Prompt 治理
     PROMPTS_ENABLED: bool = True  # 是否使用 config/prompts.yaml 覆盖内置模板

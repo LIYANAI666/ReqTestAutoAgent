@@ -5,11 +5,12 @@
 from typing import Optional
 from datetime import datetime, timedelta
 from uuid import uuid4
+import secrets
 import time
 import bcrypt
 
 from sqlalchemy.orm import Session
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import OperationalError, IntegrityError
 
 from data.entities.user_entity import UserEntity, LoginLogEntity
 from utils.validators import validate_username, validate_password, ValidationError
@@ -137,6 +138,45 @@ class UserRepository:
         self._safe_commit()
         self.session.refresh(user)
         
+        return user
+
+    # 访客账号的固定主键：保证「跳过登录」反复调用只创建一个账号
+    GUEST_USER_ID = "U-GUEST0001"
+
+    def get_or_create_guest(self, username: str = "guest") -> UserEntity:
+        """取或建访客账号。
+
+        访客是系统账号，用户名落在 ``SENSITIVE_WORDS`` 里，不能走 ``create()`` 的
+        用户名/密码校验，因此直接构造实体。口令用随机串哈希，任何密码都登不进这个
+        账号，只能通过 ``/api/v1/auth/guest`` 换取 token。
+        """
+        user = self.get_by_username(username)
+        if user is not None:
+            return user
+        user = self.get_by_id(self.GUEST_USER_ID)
+        if user is not None:
+            return user
+
+        user = UserEntity()
+        user.user_id = self.GUEST_USER_ID
+        user.username = username
+        user.password_hash = self._hash_password(secrets.token_urlsafe(32))
+        user.nickname = "访客"
+        user.real_name = "访客"
+        user.role = "guest"
+        user.department = "访客体验"
+        user.is_active = True
+        self.session.add(user)
+        try:
+            self._safe_commit()
+        except IntegrityError:
+            # 并发下另一个请求刚建好，回读即可
+            self.session.rollback()
+            existing = self.get_by_username(username) or self.get_by_id(self.GUEST_USER_ID)
+            if existing is None:
+                raise
+            return existing
+        self.session.refresh(user)
         return user
     
     def update(self, user_id: str, **kwargs) -> Optional[UserEntity]:

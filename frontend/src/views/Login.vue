@@ -59,6 +59,26 @@ const registerErrors = ref({
 });
 // 状态
 const loading = ref(false);
+const guestLoading = ref(false);
+
+/** 跳过登录：以访客身份进入（后端签发真实 token，可正常浏览与生成）。 */
+async function handleGuestLogin() {
+  if (guestLoading.value) return;
+  guestLoading.value = true;
+  try {
+    const result = await userStore.loginAsGuest();
+    if (result.success) {
+      ElMessage.success(t('login.guestEntered'));
+      router.push('/dashboard');
+    }
+    else {
+      ElMessage.error(result.message || t('login.guestFailed'));
+    }
+  }
+  finally {
+    guestLoading.value = false;
+  }
+}
 const loginCaptchaImage = ref('');
 const registerCaptchaImage = ref('');
 const captchaKey = ref('');
@@ -788,6 +808,31 @@ onMounted(() => {
                 </span>
               </button>
             </form>
+
+            <!-- 跳过登录：以访客身份直接浏览 -->
+            <div class="skip-login">
+              <div class="skip-login__rule">
+                <span class="skip-login__line"></span>
+                <span class="skip-login__or">{{ t('login.or') }}</span>
+                <span class="skip-login__line"></span>
+              </div>
+              <button
+                type="button"
+                class="skip-login__btn"
+                :disabled="guestLoading"
+                @click="handleGuestLogin"
+              >
+                <span v-if="!guestLoading" class="skip-login__label">
+                  {{ t('login.skipLogin') }}
+                  <span class="skip-login__arrow" aria-hidden="true">→</span>
+                </span>
+                <span v-else class="loading-state">
+                  <span class="loading-spinner"></span>
+                  {{ t('login.skipLoginLoading') }}
+                </span>
+              </button>
+              <p class="skip-login__hint">{{ t('login.skipLoginHint') }}</p>
+            </div>
           </template>
           
           <!-- 注册表单 -->
@@ -1856,6 +1901,88 @@ onMounted(() => {
   border-top: 1px solid var(--rt-divider);
   font-size: 13px;
   color: var(--rt-text-3);
+}
+
+/* ---- 跳过登录：次要入口，读作"仪器上的备用通道"，不与主按钮抢注意力 ---- */
+.skip-login {
+  margin-top: 18px;
+}
+
+.skip-login__rule {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.skip-login__line {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--rt-border), transparent);
+}
+
+.skip-login__or {
+  font-family: var(--rt-font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--rt-text-3);
+  opacity: 0.8;
+}
+
+.skip-login__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-top: 12px;
+  padding: 11px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--rt-border);
+  border-radius: var(--rt-radius-md);
+  color: var(--rt-text-2);
+  font-size: 13.5px;
+  font-family: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color var(--rt-transition), color var(--rt-transition),
+    background var(--rt-transition), box-shadow var(--rt-transition);
+}
+
+.skip-login__btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--rt-primary-border);
+  color: var(--rt-text);
+  box-shadow: 0 0 22px -10px rgba(59, 130, 246, 0.9);
+}
+
+.skip-login__btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.skip-login__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.skip-login__arrow {
+  font-family: var(--rt-font-mono);
+  color: var(--rt-primary-light);
+  transition: transform var(--rt-transition);
+}
+
+.skip-login__btn:hover:not(:disabled) .skip-login__arrow {
+  transform: translateX(3px);
+}
+
+.skip-login__hint {
+  margin: 9px 0 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  text-align: center;
+  color: var(--rt-text-3);
+  opacity: 0.85;
 }
 
 .login-switch-hint a {

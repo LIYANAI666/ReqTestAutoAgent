@@ -2,7 +2,7 @@
 认证API路由
 提供用户登录、登出等认证相关接口
 """
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.responses import JSONResponse, StreamingResponse
 from typing import Optional
@@ -20,6 +20,7 @@ from api.models import (
     RegisterResponse
 )
 from services.auth_service import AuthService
+from config.settings import settings
 from services.sms_service import SmsService
 from services.registration_service import RegistrationService
 from services.user_draft_service import UserDraftService
@@ -209,6 +210,44 @@ async def send_email_code(
             detail=result["message"]
         )
     
+    return JSONResponse(content={
+        "success": True,
+        "message": result["message"],
+        "data": result["data"]
+    })
+
+
+@router.post("/guest", summary="访客登录（登录页跳过登录）")
+async def guest_login(
+    request: Request,
+    db=Depends(get_db)
+):
+    """
+    访客登录：无需账号，直接以共享访客身份进入。
+
+    本服务业务接口强制校验 token，纯前端访客会全量 401，因此这里签发真实 token。
+    开关 ``GUEST_LOGIN_ENABLED=false`` 时返回 403。
+    """
+    if not getattr(settings, "GUEST_LOGIN_ENABLED", False):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="访客登录已关闭"
+        )
+
+    client_ip = request.client.host if request.client else ""
+    user_agent = request.headers.get("user-agent", "")
+
+    result = AuthService(db).login_as_guest(client_ip, user_agent)
+    if not result["success"]:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={
+                "success": False,
+                "message": result["message"],
+                "data": None
+            }
+        )
+
     return JSONResponse(content={
         "success": True,
         "message": result["message"],

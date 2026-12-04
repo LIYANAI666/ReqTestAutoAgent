@@ -28,7 +28,10 @@ const breadcrumbs = computed(() => {
   return titleKey ? [t('app.name'), t(titleKey)] : [t('app.name')]
 })
 
-const displayName = computed(() => userStore.user?.nickname || userStore.user?.username || '')
+const displayName = computed(() => {
+  if (userStore.isGuest) return t('top.guestName')
+  return userStore.user?.nickname || userStore.user?.username || ''
+})
 const avatarUrl = computed(() => userStore.user?.avatar_url || '')
 const initial = computed(() => (displayName.value || '?').charAt(0).toUpperCase())
 

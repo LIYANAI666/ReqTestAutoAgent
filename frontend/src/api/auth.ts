@@ -23,6 +23,11 @@ export interface SendCodeResponse {
 }
 
 export const authApi = {
+  // 访客登录（登录页「跳过登录」）：后端签发真实 token，数据落在共享访客账号内
+  guestLogin(): Promise<LoginResponse> {
+    return post('/auth/guest', {})
+  },
+
   // 用户名+密码登录
   loginByUsername(username: string, password: string): Promise<LoginResponse> {
     return post('/auth/login', { username, password })

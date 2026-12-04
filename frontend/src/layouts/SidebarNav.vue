@@ -80,6 +80,7 @@ const roleLabel = computed(() => {
   const role = userStore.user?.role
   if (role === 'admin') return t('role.admin')
   if (role === 'tester') return t('role.tester')
+  if (role === 'guest') return t('role.guest')
   return t('role.user')
 })
 

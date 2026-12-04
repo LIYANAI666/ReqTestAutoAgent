@@ -134,6 +134,7 @@ async def auth_token_middleware(request: Request, call_next):
         "/api/v1/auth/login",
         "/api/v1/auth/login/phone",
         "/api/v1/auth/login/email",
+        "/api/v1/auth/guest",
         "/api/v1/auth/register",
         "/api/v1/auth/register/email",
         "/api/v1/auth/send-sms-code",

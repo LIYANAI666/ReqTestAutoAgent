@@ -18,6 +18,9 @@ from data.repositories.user_repository import UserRepository
 from utils.redis_cache import cache_set, cache_get, cache_delete
 from utils.cache_decorator import CacheKeyBuilder
 from services.sms_service import SmsService
+from utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 
 TOKEN_VERSION = "v1"
@@ -278,6 +281,31 @@ class AuthService:
             }
         }
     
+    def login_as_guest(self, ip_address: str = None, user_agent: str = None) -> Dict[str, Any]:
+        """访客登录（登录页「跳过登录」）。
+
+        与参考产品不同，本服务的业务接口强制校验 token，纯前端访客会全量 401，
+        所以这里给共享访客账号签发真实 token。访客数据落在访客账号内，不与其他
+        用户串数据；开关 ``GUEST_LOGIN_ENABLED`` 关闭后直接拒绝。
+        """
+        if not getattr(settings, "GUEST_LOGIN_ENABLED", False):
+            return {"success": False, "message": "访客登录未开启", "data": None}
+
+        try:
+            user = self.user_repo.get_or_create_guest(
+                getattr(settings, "GUEST_USERNAME", "guest")
+            )
+        except Exception as exc:  # 建号失败不应伪装成"账号密码错误"
+            logger.exception("创建访客账号失败: %s", exc)
+            return {"success": False, "message": "访客登录暂不可用，请稍后重试", "data": None}
+
+        if not user or not user.is_active:
+            return {"success": False, "message": "访客账号不可用", "data": None}
+
+        result = self._complete_login(user, ip_address, user_agent)
+        result["message"] = "已进入访客模式"
+        return result
+
     def verify_token(self, token: str) -> Optional[Dict[str, Any]]:
         """
         验证token
