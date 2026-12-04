@@ -15,10 +15,10 @@
 
 ## 二、测试基线（最新）
 
-- **后端 349 passed / 1 deselected**（deselect = 需真实 LLM 的 `test_start_graph_workflow_with_text`，因 DeepSeek 余额耗尽 402；充值后应 350 passed）
-- **前端 60 passed**，`vue-tsc` 0 错误，`npm run build` 成功
+- **后端 359 passed / 1 skipped**（skip = `test_start_graph_workflow_with_text`，由 `tests/llm_probe.py` 真实探活判定；DeepSeek 余额 `-0.09` 不可用，充值后自动转为执行并通过）
+- **前端 63 passed**，`vue-tsc` 0 错误，`npm run build` 成功
 - 文档漂移检查通过；`docs/_baseline.json` 已重生成
-- 关键测试：`tests/unit/test_logic_conflicts.py`(17)、`test_logic_critic.py`(10)、`test_llm_errors.py`(10)、`frontend/src/__tests__/workflow-feedback.spec.ts`(7)
+- 关键测试：`tests/unit/test_logic_conflicts.py`(17)、`test_logic_critic.py`(10)、`test_llm_errors.py`(10)、`test_llm_probe.py`(6)、`tests/api/test_auth_guest.py`(4)、`frontend/src/__tests__/workflow-feedback.spec.ts`(7)
 
 ## 三、已完成变更（本轮核心：第四通道 synonym）
 
@@ -74,13 +74,32 @@
 - 坑：`@import` 远程字体让 vitest 解析 CSS 时联网失败 → 改本地字体栈；沙箱内 `vite dev` 因依赖重优化触发批量删除保护 → 用 `vite preview` 托管 `dist` 验证；Python playwright 需 `executable_path` 指向 chromium-1255
 - 验证：`vue-tsc` 0 错误、前端 60 passed、build 成功、Playwright 逐页截图并与参考站点实拍比对
 
-## 八、关键路径速查
+## 七之四、访客「跳过登录」
+
+- 后端：`POST /api/v1/auth/guest`（`api/routes/auth.py`）→ `services/auth_service.py` 自动创建/复用 `guest` 账号（`data/repositories/user_repository.py`），受 `GUEST_LOGIN_ENABLED` 开关控制；`api/main.py` 中间件白名单放行该路径
+- 前端：`Login.vue` 分隔线 + 「跳过登录，直接浏览」按钮 + 访客提示；`TopBar.vue` 顶栏显示「访客」；`SidebarNav.vue` 角色文案映射；`api/auth.ts`、`stores/user.ts` 新增 `loginAsGuest`；i18n 双语 key
+- 验证：`tests/api/test_auth_guest.py` 4 条 + 前端 `user-store.spec.ts`；Playwright 真实点击 → `/dashboard`，顶栏「访客」，无 4xx/5xx（截图 `temp/e2e_shots/login_page.png`、`dashboard_guest.png`）
+
+## 七之五、LLM 依赖用例改为真实探活
+
+- 问题：`LLM_AVAILABLE = bool(settings.LLM_API_KEY)` 只看 key 是否存在，余额耗尽（402）时用例照跑并失败，把计费问题伪装成代码缺陷
+- 修复：新增 `tests/llm_probe.py`（复用 `LLMProviderService._probe`，`max_tokens=1`，进程内缓存），`test_start_graph_workflow_with_text` 改为运行时 `pytest.skip(reason)`；新增 `tests/unit/test_llm_probe.py` 6 条
+- 结果：全量回归不再需要 `--deselect`，稳定 359 passed / 1 skipped
+
+## 八、未完成 / 阻塞
+
+- **8080 线上仍是旧构建**（远端 `index-BytmNj1W.js`），本机无 `ECS_PASSWORD`，SSH 密钥 `~/.ssh/testpulse_ecs` 不被接受（`Permission denied (publickey,password)`），无法部署；需用户提供口令或改用其他部署通道
+- critic 全量冒烟仍待充值：`.venv310\Scripts\python.exe scripts\smoke_real.py --logic-critic`
+
+## 九、关键路径速查
 
 | 用途 | 路径 |
 |---|---|
 | 逻辑冲突检测 | `utils/logic_conflicts.py` |
 | LLM 复核轮 | `utils/logic_critic.py` |
 | LLM 错误分类 | `utils/llm_errors.py` |
+| LLM 依赖用例探活 | `tests/llm_probe.py` |
+| 访客登录 | `api/routes/auth.py`、`services/auth_service.py`、`frontend/src/views/Login.vue` |
 | 前端反馈弹窗 | `frontend/src/utils/workflowFeedback.ts` |
 | 前端设计令牌（深空） | `frontend/src/styles/tokens.css` |
 | 前端全局画布样式 | `frontend/src/style.css` |

@@ -6,10 +6,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.main import app
-from config.settings import settings
 from services.auth_service import create_access_token
-
-LLM_AVAILABLE = bool(settings.LLM_API_KEY)
+from tests.llm_probe import probe_llm
 
 client = TestClient(app)
 # 全局Token中间件只校验 Bearer 前缀，默认带上认证头避免 401
@@ -52,9 +50,16 @@ class TestWorkflowGraphAPI:
 
         assert response.status_code == 404
 
-    @pytest.mark.skipif(not LLM_AVAILABLE, reason="需要真实 LLM_API_KEY 才能解析需求")
     def test_start_graph_workflow_with_text(self):
-        """测试以文本启动工作流并进入脑图审核"""
+        """测试以文本启动工作流并进入脑图审核
+
+        需要真实可用的 LLM（含余额）。用真实探活判断，余额耗尽时跳过而不是
+        把计费问题报成代码失败。
+        """
+        usable, reason = probe_llm()
+        if not usable:
+            pytest.skip(reason)
+
         response = client.post(
             "/api/v1/workflow/graph/start",
             json={"requirement_text": "用户登录功能：用户名3-20字符，密码6-16字符"}
