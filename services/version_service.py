@@ -436,18 +436,9 @@ class VersionService:
                 .filter_by(version_id=version_id, user_id=user_id)
                 .count()
             )
-
-        return {
-            "version": version,
-            "counts": {
-                "requirement": requirement_count,
-                "prototype": prototype_count,
-                "analysis": len(analyses),
-                "mindmap": mindmap_count,
-                "testcase": case_count,
-                "run": run_count,
-            },
-            "analyses": [
+            # 必须在会话内取字段：session_scope 退出后实例会被 expire，
+            # 再访问属性会抛 DetachedInstanceError
+            analyses_payload = [
                 {
                     "analysis_id": a.analysis_id,
                     "source_name": a.source_name,
@@ -455,7 +446,19 @@ class VersionService:
                     "created_at": a.created_at.isoformat() if a.created_at else None,
                 }
                 for a in analyses
-            ],
+            ]
+
+        return {
+            "version": version,
+            "counts": {
+                "requirement": requirement_count,
+                "prototype": prototype_count,
+                "analysis": len(analyses_payload),
+                "mindmap": mindmap_count,
+                "testcase": case_count,
+                "run": run_count,
+            },
+            "analyses": analyses_payload,
         }
 
     def version_documents_text(self, version_id: str, user_id: str) -> str:

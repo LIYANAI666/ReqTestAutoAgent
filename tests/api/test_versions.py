@@ -139,3 +139,33 @@ def test_version_isolation_between_users(client):
         row.project_id = project_id
 
     assert client.get(f"{API}/versions/{version_id}").status_code == 404
+
+
+def test_overview_with_existing_analysis_does_not_detach(client):
+    """概览里有分析记录时，序列化必须在会话内完成（否则 DetachedInstanceError）"""
+    from data import session_scope
+    from data.entities.workflow_entity import WorkflowAnalysisEntity
+
+    project_id = _create_project(client)
+    version_id = _create_version(client, project_id)
+    with session_scope() as session:
+        session.add(
+            WorkflowAnalysisEntity(
+                id=uuid.uuid4().hex,
+                analysis_id=f"AN-{uuid.uuid4().hex[:8].upper()}",
+                user_id="test-user-001",
+                source_type="document",
+                source_name="prd.md",
+                project_id=project_id,
+                version_id=version_id,
+                summary="已有分析",
+                test_points_data=[],
+                status="analyzed",
+            )
+        )
+
+    response = client.get(f"{API}/versions/{version_id}/overview")
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["counts"]["analysis"] == 1
+    assert data["analyses"][0]["source_name"] == "prd.md"

@@ -629,6 +629,22 @@ class WorkflowService:
 
             analysis_ids = [row.analysis_id for row in rows]
 
+            # 版本名称供前端在下拉里区分同名来源文件
+            version_ids = {row.version_id for row in rows if row.version_id}
+            version_names: Dict[str, str] = {}
+            if version_ids:
+                from data.entities.version_entity import ProjectVersionEntity
+
+                version_names = {
+                    item.version_id: item.name
+                    for item in session.query(ProjectVersionEntity)
+                    .filter(
+                        ProjectVersionEntity.user_id == user_id,
+                        ProjectVersionEntity.version_id.in_(version_ids),
+                    )
+                    .all()
+                }
+
             mindmap_map = {
                 item.analysis_id: item
                 for item in session.query(WorkflowMindMapEntity)
@@ -663,6 +679,7 @@ class WorkflowService:
                     "status": row.status,
                     "project_id": row.project_id,
                     "version_id": row.version_id,
+                    "version_name": version_names.get(row.version_id) if row.version_id else None,
                     "test_point_count": len(row.test_points_data or []),
                     "has_mindmap": row.analysis_id in mindmap_map,
                     "needs_sync": bool(

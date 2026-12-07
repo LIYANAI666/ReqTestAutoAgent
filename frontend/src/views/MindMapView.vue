@@ -29,6 +29,7 @@ import ErrorState from '@/components/ErrorState.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import MindMapEditor from '@/components/mind-map/MindMapEditor.vue'
+import { projectApi } from '@/api/project'
 import { countBusinessNodes } from '@/components/mind-map/mindMapAdapter'
 import type { BusinessNode, MindMapNodeType } from '@/components/mind-map/types'
 import {
@@ -85,7 +86,9 @@ const currentAnalysis = computed(() =>
 const analysisOptions = computed(() =>
   analyses.value.map((item) => ({
     value: item.analysis_id,
-    label: item.source_name || item.analysis_id
+    label: [item.source_name || item.analysis_id, item.version_name]
+      .filter(Boolean)
+      .join(' · ')
   }))
 )
 
@@ -181,13 +184,49 @@ function applyBackendMap(data: MindMapData) {
 }
 
 /* ===== 加载 ===== */
+const projects = ref<Array<{ project_id: string; name: string }>>([])
+const projectFilter = ref(
+  typeof route.query.project_id === 'string' ? route.query.project_id : ''
+)
+
+async function loadProjects() {
+  try {
+    const result = await projectApi.getList()
+    projects.value = result.items.map((item) => ({ project_id: item.project_id, name: item.name }))
+  } catch {
+    projects.value = []
+  }
+}
+
 async function loadAnalyses() {
   try {
-    const response = await workflowApi.listAnalyses(50)
+    const response = await workflowApi.listAnalyses(50, {
+      projectId: projectFilter.value || undefined
+    })
     analyses.value = response.data.items
   } catch {
     analyses.value = []
   }
+}
+
+async function onProjectFilterChange() {
+  await loadAnalyses()
+  const first = analyses.value[0]?.analysis_id || ''
+  if (first && !analyses.value.some((item) => item.analysis_id === analysisId.value)) {
+    switchAnalysis(first)
+  }
+}
+
+/**
+ * 画布高度由 CSS clamp 决定，数据加载瞬间容器尺寸可能还没稳定，
+ * 此时 fit 会按旧尺寸算缩放，脑图会缩到左上角。延迟再适应一次。
+ */
+function refitCanvas() {
+  window.requestAnimationFrame(() => {
+    editorRef.value?.resize()
+    editorRef.value?.fitView()
+    window.setTimeout(() => editorRef.value?.fitView(), 180)
+  })
 }
 
 async function loadMap(targetId: string) {
@@ -206,6 +245,7 @@ async function loadMap(targetId: string) {
       applyBackendMap(data)
       await nextTick()
       if (businessTree.value) editorRef.value?.loadBusinessTree(businessTree.value)
+      refitCanvas()
       lastSavedAt.value = currentAnalysis.value?.updated_at ?? null
       await loadVersions()
     }
@@ -419,7 +459,9 @@ function exportJson() {
 /* ===== 生命周期 ===== */
 onMounted(async () => {
   window.addEventListener('beforeunload', handleBeforeUnload)
+  window.addEventListener('resize', handleResize)
   const queryId = typeof route.query.analysis_id === 'string' ? route.query.analysis_id : ''
+  await loadProjects()
   await loadAnalyses()
   if (queryId) {
     analysisId.value = queryId
@@ -433,7 +475,13 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   if (autoSaveTimer !== null) window.clearTimeout(autoSaveTimer)
   window.removeEventListener('beforeunload', handleBeforeUnload)
+  window.removeEventListener('resize', handleResize)
 })
+
+/** 窗口尺寸变化时只让画布重新量尺寸，不重置用户当前的缩放/位置 */
+function handleResize() {
+  editorRef.value?.resize()
+}
 
 function handleBeforeUnload(event: BeforeUnloadEvent) {
   if (!dirty.value) return
@@ -487,6 +535,24 @@ onBeforeRouteLeave(async () => {
     <template v-else>
       <!-- 工具栏 -->
       <div class="toolbar">
+        <div class="toolbar__group">
+          <span class="toolbar__label">{{ t('analysis.scope') }}</span>
+          <el-select
+            v-model="projectFilter"
+            class="toolbar__select"
+            clearable
+            :placeholder="t('analysis.allProjects')"
+            @change="onProjectFilterChange"
+          >
+            <el-option
+              v-for="item in projects"
+              :key="item.project_id"
+              :label="item.name"
+              :value="item.project_id"
+            />
+          </el-select>
+        </div>
+
         <div class="toolbar__group">
           <span class="toolbar__label">{{ t('mindmap.analysisLabel') }}</span>
           <el-select
@@ -603,6 +669,8 @@ onBeforeRouteLeave(async () => {
             <MindMapEditor
               ref="editorRef"
               :initial-data="businessTree"
+              theme="rt-dark"
+              fit-view
               @business-change="onBusinessChange"
             />
           </div>
@@ -796,6 +864,9 @@ onBeforeRouteLeave(async () => {
 .canvas-wrap {
   flex: 1;
   min-height: 0;
+  /* 必须有确定高度：simple-mind-map 的 SVG 会把「height:100% + 自动高度父级」撑到
+     2000px 以上，卡片裁切后只剩一片空白 */
+  height: clamp(460px, calc(100vh - 300px), 720px);
   padding: 8px;
 }
 

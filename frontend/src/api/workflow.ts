@@ -36,6 +36,7 @@ export interface AnalysisRecord {
   status: string
   project_id?: string | null
   version_id?: string | null
+  version_name?: string | null
   test_point_count: number
   has_mindmap: boolean
   needs_sync?: boolean
