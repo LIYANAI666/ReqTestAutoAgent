@@ -118,6 +118,17 @@
 - `MindMapEditor.vue`：注册 `MindMap.defineTheme(DARK_THEME, …)` 深色主题（原白底与深空风格冲突），首次渲染后 `view.fit()` 解决字太小与右侧裁切；类型断言用 `as unknown as` 收窄
 - 布局坑：脑图阶段要占整行，`.demo-grid--wide` 被基础两栏规则覆盖 → 提升特异性为 `.demo-grid.demo-grid--wide`
 
+## 七之八、新建项目的模型门禁
+
+**两个 bug 一起修**
+
+1. **「创建项目」退回上一步**：确认页 `v-else` 分支里配置表单已卸载，`formRef.value?.validate()` 拿到 `undefined` → `!valid` 成立 → `step = 1`。改为配置页「下一步」调 `goConfirm()` 先校验，确认页只判 `form.name` 与文件数。
+2. **未配置模型时无提示**：改为进入页面即探测，未就绪时顶部横幅提示，点「创建项目」再拦一次并弹「去模型管理」。
+
+**判定口径**（`frontend/src/utils/llmReady.ts`）：用户配置里存在「启用 + 有密钥」的项 → 就绪；否则看 `/health` 的 `llm === 'healthy'`（`.env` 全局密钥这条回退路径）；两个探测都失败时**不阻断**，交给真实调用报错。
+
+**状态保留**（`frontend/src/stores/projectWizard.ts`）：向导的 step / files / form 放到模块级，去配置模型再回来文件不丢；`preserveOnNextMount` 控制「下次进入是否恢复」，`skipLeaveGuard` 让这次离开不弹「放弃创建」。
+
 ## 八、线上部署（2026-12-04 已完成）
 
 **结论**：`http://223.4.179.237:8080` 已更新为最新构建（`index-BVxLCyK4.js`），访客登录端到端可用。
