@@ -24,6 +24,7 @@ from data.entities.workflow_entity import (
 from data.entities.mindmap_version_entity import MindMapVersionEntity
 from data.entities.llm_provider_entity import LLMProviderConfigEntity, LLMTaskModelEntity
 from data.entities.notification_entity import NotificationEntity
+from data.entities.version_entity import ProjectVersionEntity, VersionAssetEntity
 
 __all__ = [
     "UserEntity",
@@ -47,4 +48,6 @@ __all__ = [
     "LLMProviderConfigEntity",
     "LLMTaskModelEntity",
     "NotificationEntity",
+    "ProjectVersionEntity",
+    "VersionAssetEntity",
 ]

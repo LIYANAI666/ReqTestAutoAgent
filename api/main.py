@@ -21,6 +21,7 @@ from api.routes import workflow_cases
 from api.routes import llm
 from api.routes import notification
 from api.routes import demo
+from api.routes import versions
 
 logger = get_logger(__name__)
 
@@ -242,6 +243,7 @@ app.include_router(workflow_cases.router)
 app.include_router(llm.router, prefix="/api/v1")
 app.include_router(notification.router)
 app.include_router(demo.router)
+app.include_router(versions.router, prefix="/api/v1")
 
 
 # 健康检查

@@ -52,6 +52,16 @@ export const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/projects/:projectId',
+    name: 'ProjectDetail',
+    component: () => import('@/views/ProjectDetailView.vue'),
+    meta: {
+      requiresAuth: true,
+      titleKey: 'version.title',
+      breadcrumbKeys: ['nav.projects', 'version.title']
+    }
+  },
+  {
     path: '/analysis',
     name: 'Analysis',
     component: () => import('@/views/AnalysisView.vue'),

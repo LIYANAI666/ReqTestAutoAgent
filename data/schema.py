@@ -96,9 +96,37 @@ def upgrade_database(url: str) -> None:
             # 于是每次启动都从初始迁移重放并撞「table already exists」。
             # 迁移失败不该让站点起不来，退化为「按 ORM 补齐缺失列」继续服务。
             logger.error(f"数据库迁移失败，改为按 ORM 对齐表结构：{exc}")
+        created = create_missing_tables(url)
+        if created:
+            logger.warning(f"检测到缺失的表，已按 ORM 建表：{', '.join(created)}")
         applied = sync_missing_columns(url)
         if applied:
             logger.warning(f"检测到库结构落后于 ORM，已补齐 {len(applied)} 列：{', '.join(applied)}")
+
+
+def create_missing_tables(url: str) -> List[str]:
+    """按 ORM 元数据补建缺失的表（只建缺失的，不动已有表与数据）。
+
+    迁移链在老库上不可靠（见 upgrade_database 注释），新增表若只写迁移，
+    线上会一直缺表。这里做一次幂等兜底，保证新功能表一定存在。
+    """
+    from sqlalchemy import create_engine, inspect
+
+    import data.entities  # noqa: F401  确保所有实体已注册到 Base.metadata
+    from data.database import Base
+
+    engine = create_engine(url)
+    created: List[str] = []
+    try:
+        existing = set(inspect(engine).get_table_names())
+        for table in Base.metadata.sorted_tables:
+            if table.name in existing:
+                continue
+            table.create(engine, checkfirst=True)
+            created.append(table.name)
+    finally:
+        engine.dispose()
+    return created
 
 
 def _add_column_sql(engine, table_name: str, column) -> Optional[str]:

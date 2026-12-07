@@ -133,3 +133,6 @@ docs/test_verification_report_*.md
 
 # 本地临时脚本与截图（一次性验证产物，不入库）
 temp/
+
+# 版本资产上传目录（用户文件，不入库）
+data/uploads/

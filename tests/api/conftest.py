@@ -96,6 +96,8 @@ def clean_test_data(test_app):
         session.execute(text("DELETE FROM workflow_test_cases"))
         session.execute(text("DELETE FROM workflow_mind_maps"))
         session.execute(text("DELETE FROM mindmap_versions"))
+        session.execute(text("DELETE FROM version_assets"))
+        session.execute(text("DELETE FROM project_versions"))
         session.execute(text("DELETE FROM test_case_audits"))
         session.execute(text("DELETE FROM test_case_versions"))
         session.execute(text("DELETE FROM user_llm_task_models"))

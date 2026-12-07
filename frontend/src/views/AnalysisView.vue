@@ -7,9 +7,10 @@
  */
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Document,
+  Edit,
   MagicStick,
   Picture,
   Refresh,
@@ -24,6 +25,8 @@ import LoadingState from '@/components/ui/LoadingState.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import StatusTag from '@/components/ui/StatusTag.vue'
 import { workflowApi, type AnalysisDetail, type AnalysisRecord, type MindMapNode } from '@/api/workflow'
+import { projectApi } from '@/api/project'
+import { versionApi, type ProjectVersion } from '@/api/version'
 import { formatDateTime } from '@/utils/format'
 import { t } from '@/i18n'
 
@@ -143,12 +146,17 @@ async function loadRecords() {
   listLoading.value = true
   listError.value = ''
   try {
-    const response = await workflowApi.listAnalyses(50)
+    const response = await workflowApi.listAnalyses(50, {
+      projectId: projectId.value || undefined,
+      versionId: versionId.value || undefined
+    })
     records.value = response.data.items
     const queryId = typeof route.query.analysis_id === 'string' ? route.query.analysis_id : ''
     const target = queryId || selectedId.value || records.value[0]?.analysis_id || ''
-    if (target) {
+    if (target && records.value.some((item) => item.analysis_id === target)) {
       await selectRecord(target)
+    } else if (records.value.length > 0) {
+      await selectRecord(records.value[0].analysis_id)
     } else {
       selectedId.value = ''
       detail.value = null
@@ -158,6 +166,174 @@ async function loadRecords() {
     listError.value = resolveError(error, t('analysis.listError'))
   } finally {
     listLoading.value = false
+  }
+}
+
+/* ===== 项目 / 版本筛选 ===== */
+const projects = ref<Array<{ project_id: string; name: string }>>([])
+const versions = ref<ProjectVersion[]>([])
+const projectId = ref(typeof route.query.project_id === 'string' ? route.query.project_id : '')
+const versionId = ref(typeof route.query.version_id === 'string' ? route.query.version_id : '')
+const generating = ref(false)
+
+async function loadProjects() {
+  try {
+    const result = await projectApi.getList()
+    projects.value = result.items.map((item) => ({ project_id: item.project_id, name: item.name }))
+  } catch {
+    projects.value = []
+  }
+}
+
+async function loadVersions() {
+  if (!projectId.value) {
+    versions.value = []
+    return
+  }
+  try {
+    const result = await versionApi.list(projectId.value)
+    versions.value = result.data.items
+  } catch {
+    versions.value = []
+  }
+}
+
+async function onProjectChange() {
+  versionId.value = ''
+  await loadVersions()
+  selectedId.value = ''
+  await loadRecords()
+}
+
+async function onVersionChange() {
+  selectedId.value = ''
+  await loadRecords()
+}
+
+async function generateFromVersion() {
+  if (!projectId.value || !versionId.value) {
+    ElMessage.warning(t('analysis.pickVersionFirst'))
+    return
+  }
+  generating.value = true
+  try {
+    const result = await workflowApi.generateAnalysis(projectId.value, versionId.value)
+    const analysisId = result.data?.analysis_id as string
+    ElMessage.success(t('analysis.generateSuccess'))
+    await loadVersions()
+    await loadRecords()
+    if (analysisId) await selectRecord(analysisId)
+  } catch (error) {
+    ElMessage.error(resolveError(error, t('analysis.generateFailed')))
+  } finally {
+    generating.value = false
+  }
+}
+
+/* ===== 人工编辑分析成果 ===== */
+interface EditablePoint {
+  label: string
+  priority: string
+  description: string
+}
+
+const editVisible = ref(false)
+const editSaving = ref(false)
+const editSummary = ref('')
+const editPoints = ref<EditablePoint[]>([])
+const editAnalysisId = ref('')
+
+function toEditablePoints(points: unknown[]): EditablePoint[] {
+  return (points || []).map((raw) => {
+    const item = (raw || {}) as Record<string, unknown>
+    return {
+      label: String(item.label ?? item.name ?? ''),
+      priority: String(item.priority ?? 'P2'),
+      description: String(item.description ?? '')
+    }
+  })
+}
+
+function openEdit() {
+  if (!detail.value) return
+  editAnalysisId.value = detail.value.analysis.analysis_id
+  editSummary.value = detail.value.analysis.summary || ''
+  editPoints.value = toEditablePoints(detail.value.analysis.test_points)
+  editVisible.value = true
+}
+
+function addPoint() {
+  editPoints.value.push({ label: '', priority: 'P2', description: '' })
+}
+
+function removePoint(index: number) {
+  editPoints.value.splice(index, 1)
+}
+
+async function submitEdit() {
+  const points = editPoints.value
+    .map((item) => ({
+      label: item.label.trim(),
+      priority: item.priority || 'P2',
+      description: item.description.trim()
+    }))
+    .filter((item) => item.label)
+  if (points.length === 0) {
+    ElMessage.warning(t('analysis.needOnePoint'))
+    return
+  }
+  editSaving.value = true
+  try {
+    const result = await workflowApi.updateAnalysis(editAnalysisId.value, {
+      summary: editSummary.value.trim(),
+      test_points: points
+    })
+    const affected = Number(result.data?.impact?.affected_cases || 0)
+    editVisible.value = false
+    ElMessage.success(
+      affected > 0
+        ? t('analysis.saveAndFlagged', { count: affected })
+        : t('analysis.saveSuccess')
+    )
+    await selectRecord(editAnalysisId.value)
+    await loadRecords()
+  } catch (error) {
+    ElMessage.error(resolveError(error, t('common.error')))
+  } finally {
+    editSaving.value = false
+  }
+}
+
+/* ===== 同步下游 ===== */
+const syncing = ref(false)
+
+async function syncDownstream() {
+  if (!detail.value) return
+  try {
+    await ElMessageBox.confirm(
+      t('analysis.syncConfirm'),
+      t('analysis.syncNow'),
+      { type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  syncing.value = true
+  try {
+    const result = await workflowApi.syncAnalysis(detail.value.analysis.analysis_id)
+    const impact = result.data?.impact || {}
+    const renamed = (impact.renamed || []).length
+    const orphaned = Number(impact.orphaned_cases || 0)
+    const uncovered = (impact.uncovered_nodes || []).length
+    ElMessage.success(
+      t('analysis.syncDone', { renamed, orphaned, uncovered })
+    )
+    await selectRecord(detail.value.analysis.analysis_id)
+    await loadRecords()
+  } catch (error) {
+    ElMessage.error(resolveError(error, t('analysis.syncFailed')))
+  } finally {
+    syncing.value = false
   }
 }
 
@@ -190,7 +366,8 @@ async function submitUpload() {
   uploadError.value = ''
   try {
     const response = await workflowApi.upload(uploadFile.value, undefined, {
-      projectId: String(route.query.project_id || '') || undefined
+      projectId: projectId.value || String(route.query.project_id || '') || undefined,
+      versionId: versionId.value || undefined
     })
     ElMessage.success(t('analysis.uploadSuccess'))
     uploadVisible.value = false
@@ -203,7 +380,11 @@ async function submitUpload() {
   }
 }
 
-onMounted(loadRecords)
+onMounted(async () => {
+  await loadProjects()
+  await loadVersions()
+  await loadRecords()
+})
 </script>
 
 <template>
@@ -220,6 +401,52 @@ onMounted(loadRecords)
         </el-button>
       </template>
     </PageHeader>
+
+    <AppCard class="scope-bar">
+      <div class="scope-bar__row">
+        <span class="scope-bar__label">{{ t('analysis.scope') }}</span>
+        <el-select
+          v-model="projectId"
+          clearable
+          class="scope-select"
+          :placeholder="t('analysis.allProjects')"
+          @change="onProjectChange"
+        >
+          <el-option
+            v-for="item in projects"
+            :key="item.project_id"
+            :label="item.name"
+            :value="item.project_id"
+          />
+        </el-select>
+        <el-select
+          v-model="versionId"
+          clearable
+          class="scope-select"
+          :disabled="!projectId"
+          :placeholder="t('analysis.allVersions')"
+          @change="onVersionChange"
+        >
+          <el-option
+            v-for="item in versions"
+            :key="item.version_id"
+            :label="item.code ? `${item.name} · ${item.code}` : item.name"
+            :value="item.version_id"
+          />
+        </el-select>
+        <el-button
+          type="primary"
+          plain
+          :icon="MagicStick"
+          :loading="generating"
+          :disabled="!versionId"
+          @click="generateFromVersion"
+        >
+          {{ t('analysis.generateFromVersion') }}
+        </el-button>
+        <span class="scope-bar__hint">{{ t('analysis.scopeHint') }}</span>
+      </div>
+    </AppCard>
 
     <div class="analysis-layout">
       <!-- 左侧：记录 + 功能树 -->
@@ -268,6 +495,9 @@ onMounted(loadRecords)
                   <span class="record__stats">
                     {{ t('analysis.testPoints') }} {{ record.test_point_count }} ·
                     {{ t('analysis.cases') }} {{ record.testcase_count }}
+                  </span>
+                  <span v-if="record.needs_sync" class="record__flag">
+                    {{ t('analysis.pendingSync') }}
                   </span>
                 </span>
               </button>
@@ -340,8 +570,23 @@ onMounted(loadRecords)
                 {{ t('common.createdAt') }} {{ formatDateTime(detail.analysis.created_at) }}
               </p>
             </div>
-            <StatusTag :value="detail.analysis.status" kind="project" dot />
+            <div class="detail__actions">
+              <el-button size="small" :icon="Edit" @click="openEdit">
+                {{ t('analysis.editResult') }}
+              </el-button>
+              <StatusTag :value="detail.analysis.status" kind="project" dot />
+            </div>
           </header>
+
+          <div v-if="detail.mindmap_needs_sync" class="note note--warn sync-note">
+            <el-icon><WarningFilled /></el-icon>
+            <span class="sync-note__text">
+              {{ detail.mindmap_sync_reason || t('analysis.syncNeeded') }}
+            </span>
+            <el-button size="small" type="warning" :loading="syncing" @click="syncDownstream">
+              {{ t('analysis.syncNow') }}
+            </el-button>
+          </div>
 
           <p v-if="route.query.project_id" class="note note--info">
             {{ t('analysis.projectLinkNote') }}
@@ -421,6 +666,49 @@ onMounted(loadRecords)
         </div>
       </AppCard>
     </div>
+
+    <!-- 编辑分析成果 -->
+    <el-dialog
+      v-model="editVisible"
+      :title="t('analysis.editTitle')"
+      width="760px"
+      align-center
+      destroy-on-close
+    >
+      <p class="upload-hint">{{ t('analysis.editHint') }}</p>
+      <el-form label-position="top">
+        <el-form-item :label="t('analysis.summary')">
+          <el-input
+            v-model="editSummary"
+            type="textarea"
+            :rows="4"
+            maxlength="1500"
+            show-word-limit
+          />
+        </el-form-item>
+        <el-form-item :label="t('analysis.testPoints')">
+          <div class="point-editor">
+            <div v-for="(point, index) in editPoints" :key="index" class="point-row">
+              <el-input v-model="point.label" :placeholder="t('analysis.pointLabel')" />
+              <el-select v-model="point.priority" class="point-row__priority">
+                <el-option v-for="p in ['P0', 'P1', 'P2', 'P3']" :key="p" :label="p" :value="p" />
+              </el-select>
+              <el-input v-model="point.description" :placeholder="t('analysis.pointDesc')" />
+              <el-button link type="danger" @click="removePoint(index)">
+                {{ t('common.delete') }}
+              </el-button>
+            </div>
+            <el-button size="small" plain @click="addPoint">{{ t('analysis.addPoint') }}</el-button>
+          </div>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="editVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" :loading="editSaving" @click="submitEdit">
+          {{ t('common.save') }}
+        </el-button>
+      </template>
+    </el-dialog>
 
     <!-- 上传弹窗 -->
     <el-dialog v-model="uploadVisible" :title="t('analysis.uploadTitle')" width="520px" align-center>
@@ -613,6 +901,76 @@ onMounted(loadRecords)
   gap: 16px;
 }
 
+.detail__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.scope-bar {
+  margin-bottom: 16px;
+}
+
+.scope-bar__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.scope-bar__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--rt-text-3);
+  letter-spacing: 0.04em;
+}
+
+.scope-select {
+  width: 200px;
+}
+
+.scope-bar__hint {
+  font-size: 12px;
+  color: var(--rt-text-3);
+}
+
+.record__flag {
+  margin-top: 4px;
+  display: inline-block;
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--rt-warning-soft);
+  color: var(--rt-warning-text);
+}
+
+.sync-note {
+  align-items: center;
+}
+
+.sync-note__text {
+  flex: 1;
+}
+
+.point-editor {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.point-row {
+  display: grid;
+  grid-template-columns: 1.2fr 100px 1.6fr 56px;
+  gap: 8px;
+  align-items: center;
+}
+
+.point-row__priority {
+  width: 100%;
+}
+
 .detail__title {
   margin: 0;
   font-size: 18px;
@@ -646,7 +1004,8 @@ onMounted(loadRecords)
 .note--info {
   border: 1px solid var(--rt-primary-border);
   background: var(--rt-primary-soft);
-  color: var(--rt-primary-dark);
+  /* 深色主题下 primary-dark 几乎与底色同色，改用亮蓝保证可读 */
+  color: var(--rt-primary);
 }
 
 .block__label {

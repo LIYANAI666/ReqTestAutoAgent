@@ -57,6 +57,23 @@ class TestCaseUpdateInput(BaseModel):
     test_result: Optional[str] = None
 
 
+class AnalysisUpdateInput(BaseModel):
+    """人工编辑 AI 需求分析成果"""
+    summary: Optional[str] = Field(default=None, description="分析摘要")
+    test_points: Optional[List[Dict[str, Any]]] = Field(
+        default=None, description="测试点列表（label/priority/description）"
+    )
+    requirement_analysis: Optional[Dict[str, Any]] = Field(
+        default=None, description="结构化需求事实"
+    )
+
+
+class AnalysisGenerateInput(BaseModel):
+    """按项目 + 版本生成需求分析"""
+    project_id: str = Field(..., description="项目ID")
+    version_id: str = Field(..., description="版本ID")
+
+
 # ==================== 端点 ====================
 
 @router.post("/upload")
@@ -65,6 +82,7 @@ async def upload(
     text: Optional[str] = Form(default=None),
     project_id: Optional[str] = Form(default=None),
     requirement_id: Optional[str] = Form(default=None),
+    version_id: Optional[str] = Form(default=None),
     user_id: str = Depends(get_user_id)
 ):
     """上传 UI 原型图或需求文档，梳理测试点"""
@@ -78,6 +96,7 @@ async def upload(
                 user_id,
                 project_id=project_id,
                 requirement_id=requirement_id,
+                version_id=version_id,
             )
         elif text and text.strip():
             result = service.ingest_text(
@@ -85,6 +104,7 @@ async def upload(
                 user_id,
                 project_id=project_id,
                 requirement_id=requirement_id,
+                version_id=version_id,
             )
         else:
             raise HTTPException(status_code=400, detail="请上传文件或输入需求文本")
@@ -116,12 +136,87 @@ async def upload(
 @router.get("/analyses")
 async def list_analyses(
     limit: int = 20,
+    project_id: Optional[str] = None,
+    version_id: Optional[str] = None,
     user_id: str = Depends(get_user_id)
 ):
-    """列出当前用户的需求分析记录（用于需求分析页左侧文件列表）"""
+    """列出当前用户的需求分析记录（可按项目/版本过滤）"""
     service = get_workflow_service()
-    items = service.list_analyses(user_id, limit=limit)
+    items = service.list_analyses(
+        user_id, limit=limit, project_id=project_id, version_id=version_id
+    )
     return {"success": True, "total": len(items), "data": {"items": items}}
+
+
+@router.post("/analyses/generate")
+async def generate_analysis(
+    input_data: AnalysisGenerateInput,
+    user_id: str = Depends(get_user_id)
+):
+    """按「项目 + 版本」汇总该版本资料并生成 AI 需求分析"""
+    service = get_workflow_service()
+    try:
+        result = service.generate_from_version(
+            input_data.project_id, input_data.version_id, user_id
+        )
+        return {
+            "success": True,
+            "message": "需求分析已生成",
+            "data": {
+                "analysis_id": result["analysis_id"],
+                "summary": result["summary"],
+                "test_points": result["test_points"],
+                "mind_map": result.get("mind_map"),
+                "version": result.get("version"),
+            },
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.opt(exception=True).error(f"按版本生成分析失败: {e}")
+        raise HTTPException(status_code=500, detail=f"生成失败: {str(e)}")
+
+
+@router.put("/analyses/{analysis_id}")
+async def update_analysis(
+    analysis_id: str,
+    input_data: AnalysisUpdateInput,
+    user_id: str = Depends(get_user_id)
+):
+    """人工编辑 AI 需求分析成果（摘要 / 测试点 / 结构化事实）
+
+    保存后下游脑图标记待同步、关联用例标记待复核，由 /sync 显式传播。
+    """
+    service = get_workflow_service()
+    try:
+        result = service.update_analysis(
+            analysis_id,
+            user_id,
+            summary=input_data.summary,
+            test_points=input_data.test_points,
+            requirement_analysis=input_data.requirement_analysis,
+        )
+        return {"success": True, "message": "分析成果已保存", "data": result}
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.post("/analyses/{analysis_id}/sync")
+async def sync_analysis(
+    analysis_id: str,
+    user_id: str = Depends(get_user_id)
+):
+    """按当前分析成果重建脑图，并把结构变更传播到测试用例"""
+    from services.consistency_service import get_consistency_service
+
+    try:
+        result = get_consistency_service().sync_analysis_downstream(analysis_id, user_id)
+        return {"success": True, "message": "已同步到思维导图与测试用例", "data": result}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.opt(exception=True).error(f"同步下游失败: {e}")
+        raise HTTPException(status_code=500, detail=f"同步失败: {str(e)}")
 
 
 @router.get("/analyses/{analysis_id}")

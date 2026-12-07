@@ -5,6 +5,7 @@
  * 能力：新建批次、查看批次明细、录入执行结果、结束批次
  */
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Finished, Download, Plus, Refresh, Upload } from '@element-plus/icons-vue'
 import AppCard from '@/components/ui/AppCard.vue'
@@ -19,6 +20,11 @@ import { downloadCsv } from '@/utils/csv'
 import { t } from '@/i18n'
 
 type ResultStatus = 'passed' | 'failed' | 'blocked'
+
+const route = useRoute()
+/** 从项目详情进入时带上版本，只显示该版本的执行批次 */
+const projectId = typeof route.query.project_id === 'string' ? route.query.project_id : ''
+const versionId = typeof route.query.version_id === 'string' ? route.query.version_id : ''
 
 const RESULT_OPTIONS: ResultStatus[] = ['passed', 'failed', 'blocked']
 
@@ -90,7 +96,7 @@ async function loadRuns() {
   loading.value = true
   loadError.value = ''
   try {
-    runs.value = await runApi.getList()
+    runs.value = await runApi.getList({ version_id: versionId || undefined })
   } catch (error) {
     runs.value = []
     loadError.value = resolveError(error, t('testRuns.loadFailed'))
@@ -135,7 +141,9 @@ async function submitCreate() {
     await runApi.create({
       suite_id: createForm.suite_id,
       environment: createForm.environment,
-      executor: createForm.executor
+      executor: createForm.executor,
+      project_id: projectId || undefined,
+      version_id: versionId || undefined
     })
     ElMessage.success(t('testRuns.createSuccess'))
     createVisible.value = false

@@ -86,3 +86,25 @@ def test_sync_ignores_tables_that_do_not_exist(tmp_path):
     """只补已有表的列，不代替迁移去建表。"""
     url = f"sqlite:///{tmp_path / 'empty.db'}"
     assert sync_missing_columns(url) == []
+
+
+def test_create_missing_tables_only_adds_new_tables(tmp_path):
+    """新增功能表必须能被自动补建，且不影响已有表数据。"""
+    from data.schema import create_missing_tables
+
+    url = _make_old_db(tmp_path)
+    created = create_missing_tables(url)
+
+    assert "project_versions" in created
+    assert "version_assets" in created
+    # 已存在的表不会被重建，数据保留
+    assert "workflow_analyses" not in created
+    engine = create_engine(url)
+    try:
+        with engine.connect() as conn:
+            assert conn.execute(text("SELECT COUNT(*) FROM workflow_analyses")).scalar() == 1
+    finally:
+        engine.dispose()
+
+    # 幂等
+    assert create_missing_tables(url) == []

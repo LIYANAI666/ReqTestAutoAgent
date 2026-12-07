@@ -47,6 +47,7 @@ def persist_generated_cases(
     user_id: str,
     project_id: Optional[str] = None,
     requirement_id: Optional[str] = None,
+    version_id: Optional[str] = None,
     replace: bool = True,
     task_id: str = "",
 ) -> int:
@@ -92,6 +93,7 @@ def persist_generated_cases(
             analysis_id=analysis_id,
             user_id=user_id,
             project_id=project_id,
+            version_id=version_id,
             requirement_id=requirement_id,
             main_function=case.get("main_function") or "",
             sub_function=case.get("sub_function") or "",

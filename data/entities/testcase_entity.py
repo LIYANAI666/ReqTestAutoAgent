@@ -34,6 +34,7 @@ class TestCaseEntity(Base):
     # 关联信息
     requirement_id = Column(String(50))
     project_id = Column(String(50))
+    version_id = Column(String(50), index=True)   # 归属项目版本（迭代）
     module = Column(String(100))
 
     # V2 追溯字段（AI 生成用例直接写入本表，P0-3）
@@ -113,6 +114,7 @@ class TestCaseEntity(Base):
             "test_method": _safe_enum_value(self.test_method),
             "requirement_id": self.requirement_id,
             "project_id": self.project_id,
+            "version_id": self.version_id,
             "module": self.module,
             "case_no": self.case_no,
             "analysis_id": self.analysis_id,
@@ -238,6 +240,8 @@ class TestRunEntity(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     run_id = Column(String(50), unique=True, index=True, nullable=False)  # 如 TR-001
     suite_id = Column(String(50), ForeignKey("test_suites.suite_id"))
+    project_id = Column(String(50), index=True)
+    version_id = Column(String(50), index=True)   # 归属项目版本（迭代）
     user_id = Column(String(50), nullable=False, index=True)  # 所属用户ID
     environment = Column(String(100))
     status = Column(Enum(Status), default=Status.PENDING)
@@ -276,6 +280,8 @@ class TestRunEntity(Base):
             "id": self.id,
             "run_id": self.run_id,
             "suite_id": self.suite_id,
+            "project_id": self.project_id,
+            "version_id": self.version_id,
             "user_id": self.user_id,
             "environment": self.environment,
             "status": self.status.value,

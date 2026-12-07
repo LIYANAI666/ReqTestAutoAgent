@@ -303,12 +303,17 @@ class WorkflowService:
         user_id: str,
         project_id: Optional[str] = None,
         requirement_id: Optional[str] = None,
+        version_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
         if ext in IMAGE_EXTS:
-            return self._ingest_images(filename, content, user_id, project_id, requirement_id)
+            return self._ingest_images(
+                filename, content, user_id, project_id, requirement_id, version_id
+            )
         if ext in DOC_EXTS:
-            return self._ingest_document(filename, content, user_id, ext, project_id, requirement_id)
+            return self._ingest_document(
+                filename, content, user_id, ext, project_id, requirement_id, version_id
+            )
         raise ValueError(f"不支持的文件类型: {ext}")
 
     def ingest_text(
@@ -318,12 +323,14 @@ class WorkflowService:
         source_name: str = "需求文本",
         project_id: Optional[str] = None,
         requirement_id: Optional[str] = None,
+        version_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         if not text or not text.strip():
             raise ValueError("需求文本为空")
         summary, test_points = self._extract_test_points_from_text(text, user_id)
         return self._persist_analysis(
-            user_id, "text", source_name, summary, test_points, project_id, requirement_id
+            user_id, "text", source_name, summary, test_points,
+            project_id, requirement_id, version_id,
         )
 
     def _ingest_document(
@@ -334,6 +341,7 @@ class WorkflowService:
         ext: str,
         project_id: Optional[str] = None,
         requirement_id: Optional[str] = None,
+        version_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         tmp_path = None
         try:
@@ -348,7 +356,8 @@ class WorkflowService:
                 raise ValueError("文档内容为空，无法分析")
             summary, test_points = self._extract_test_points_from_text(text, user_id)
             return self._persist_analysis(
-                user_id, "document", filename, summary, test_points, project_id, requirement_id
+                user_id, "document", filename, summary, test_points,
+                project_id, requirement_id, version_id,
             )
         finally:
             if tmp_path and os.path.exists(tmp_path):
@@ -361,6 +370,7 @@ class WorkflowService:
         user_id: str,
         project_id: Optional[str] = None,
         requirement_id: Optional[str] = None,
+        version_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         mime = "image/png" if filename.lower().endswith(".png") else "image/jpeg"
         data_uri = f"data:{mime};base64,{base64.b64encode(content).decode()}"
@@ -379,7 +389,8 @@ class WorkflowService:
         if not test_points:
             test_points = [{"label": "页面加载与渲染", "priority": "P1", "description": "页面正常加载，元素完整渲染"}]
         return self._persist_analysis(
-            user_id, "image", filename, summary, test_points, project_id, requirement_id
+            user_id, "image", filename, summary, test_points,
+            project_id, requirement_id, version_id,
         )
 
     def _extract_test_points_from_text(self, text: str, user_id: Optional[str] = None) -> Tuple[str, List[Any]]:
@@ -409,6 +420,7 @@ class WorkflowService:
         test_points: List[Any],
         project_id: Optional[str] = None,
         requirement_id: Optional[str] = None,
+        version_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         from data import session_scope
         from data.entities.workflow_entity import WorkflowAnalysisEntity
@@ -422,6 +434,7 @@ class WorkflowService:
                 source_type=source_type,
                 source_name=source_name,
                 project_id=project_id,
+                version_id=version_id,
                 requirement_id=requirement_id,
                 summary=summary,
                 test_points_data=test_points,
@@ -436,6 +449,8 @@ class WorkflowService:
             "source_type": source_type,
             "summary": summary,
             "test_points": test_points,
+            "project_id": project_id,
+            "version_id": version_id,
         }
 
     # ==================== 思维导图 ====================
@@ -469,13 +484,21 @@ class WorkflowService:
             map_data["root_node"] = self._normalize_tree(root, None, 0, 0)
             map_data["root_node"]["node_id"] = "root"
             map_data["root_node"]["node_type"] = "root"
+        # 保存前的旧结构，用于把重命名/删除同步到用例
+        old_map = self.get_mindmap(analysis_id, user_id)
         self._save_mindmap_entity(analysis_id, user_id, map_data)
         version = self._create_mindmap_version(
             analysis_id, user_id, map_data, structure, change_summary
         )
+        from services.consistency_service import get_consistency_service
+
+        impact = get_consistency_service().propagate_mindmap_changes(
+            analysis_id, user_id, old_map, map_data
+        )
         result = dict(map_data)
         result["version_id"] = version["version_id"]
         result["version_no"] = version["version_no"]
+        result["impact"] = impact
         return result
 
     def _create_mindmap_version(
@@ -572,21 +595,32 @@ class WorkflowService:
             )
             return row.map_data if row else None
 
-    def list_analyses(self, user_id: str, limit: int = 20) -> List[Dict[str, Any]]:
-        """列出当前用户的需求分析记录（含脑图与用例数量）"""
+    def list_analyses(
+        self,
+        user_id: str,
+        limit: int = 20,
+        project_id: Optional[str] = None,
+        version_id: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """列出当前用户的需求分析记录（可按项目/版本过滤）"""
         from sqlalchemy import func as sa_func
         from data import session_scope
+        from data.entities.testcase_entity import TestCaseEntity
         from data.entities.workflow_entity import (
             WorkflowAnalysisEntity,
             WorkflowMindMapEntity,
-            WorkflowTestCaseEntity,
         )
 
         with session_scope() as session:
+            query = session.query(WorkflowAnalysisEntity).filter(
+                WorkflowAnalysisEntity.user_id == user_id
+            )
+            if project_id:
+                query = query.filter(WorkflowAnalysisEntity.project_id == project_id)
+            if version_id:
+                query = query.filter(WorkflowAnalysisEntity.version_id == version_id)
             rows = (
-                session.query(WorkflowAnalysisEntity)
-                .filter(WorkflowAnalysisEntity.user_id == user_id)
-                .order_by(WorkflowAnalysisEntity.created_at.desc())
+                query.order_by(WorkflowAnalysisEntity.created_at.desc())
                 .limit(max(1, min(limit, 100)))
                 .all()
             )
@@ -595,9 +629,9 @@ class WorkflowService:
 
             analysis_ids = [row.analysis_id for row in rows]
 
-            mindmap_ids = {
-                item[0]
-                for item in session.query(WorkflowMindMapEntity.analysis_id)
+            mindmap_map = {
+                item.analysis_id: item
+                for item in session.query(WorkflowMindMapEntity)
                 .filter(
                     WorkflowMindMapEntity.user_id == user_id,
                     WorkflowMindMapEntity.analysis_id.in_(analysis_ids),
@@ -608,15 +642,15 @@ class WorkflowService:
             case_counts = {
                 item[0]: int(item[1] or 0)
                 for item in session.query(
-                    WorkflowTestCaseEntity.analysis_id,
-                    sa_func.count(WorkflowTestCaseEntity.id),
+                    TestCaseEntity.analysis_id,
+                    sa_func.count(TestCaseEntity.id),
                 )
                 .filter(
-                    WorkflowTestCaseEntity.user_id == user_id,
-                    WorkflowTestCaseEntity.is_deleted == False,  # noqa: E712
-                    WorkflowTestCaseEntity.analysis_id.in_(analysis_ids),
+                    TestCaseEntity.user_id == user_id,
+                    TestCaseEntity.is_deleted.is_(False),
+                    TestCaseEntity.analysis_id.in_(analysis_ids),
                 )
-                .group_by(WorkflowTestCaseEntity.analysis_id)
+                .group_by(TestCaseEntity.analysis_id)
                 .all()
             }
 
@@ -627,8 +661,13 @@ class WorkflowService:
                     "source_type": row.source_type,
                     "summary": row.summary,
                     "status": row.status,
+                    "project_id": row.project_id,
+                    "version_id": row.version_id,
                     "test_point_count": len(row.test_points_data or []),
-                    "has_mindmap": row.analysis_id in mindmap_ids,
+                    "has_mindmap": row.analysis_id in mindmap_map,
+                    "needs_sync": bool(
+                        mindmap_map[row.analysis_id].needs_sync
+                    ) if row.analysis_id in mindmap_map else False,
                     "testcase_count": case_counts.get(row.analysis_id, 0),
                     "created_at": row.created_at.isoformat() if row.created_at else None,
                     "updated_at": row.updated_at.isoformat() if row.updated_at else None,
@@ -640,10 +679,10 @@ class WorkflowService:
         """获取单条分析的完整详情（含测试点、思维导图与用例数量）"""
         from sqlalchemy import func as sa_func
         from data import session_scope
+        from data.entities.testcase_entity import TestCaseEntity
         from data.entities.workflow_entity import (
             WorkflowAnalysisEntity,
             WorkflowMindMapEntity,
-            WorkflowTestCaseEntity,
         )
 
         with session_scope() as session:
@@ -663,11 +702,11 @@ class WorkflowService:
             )
 
             case_count = (
-                session.query(sa_func.count(WorkflowTestCaseEntity.id))
+                session.query(sa_func.count(TestCaseEntity.id))
                 .filter(
-                    WorkflowTestCaseEntity.user_id == user_id,
-                    WorkflowTestCaseEntity.analysis_id == analysis_id,
-                    WorkflowTestCaseEntity.is_deleted == False,  # noqa: E712
+                    TestCaseEntity.user_id == user_id,
+                    TestCaseEntity.analysis_id == analysis_id,
+                    TestCaseEntity.is_deleted.is_(False),
                 )
                 .scalar()
             ) or 0
@@ -679,12 +718,18 @@ class WorkflowService:
                     "source_type": row.source_type,
                     "summary": row.summary,
                     "status": row.status,
+                    "project_id": row.project_id,
+                    "version_id": row.version_id,
+                    "requirement_id": row.requirement_id,
                     "test_points": row.test_points_data or [],
+                    "requirement_analysis": row.requirement_analysis or {},
                     "created_at": row.created_at.isoformat() if row.created_at else None,
                     "updated_at": row.updated_at.isoformat() if row.updated_at else None,
                 },
                 "mind_map": mindmap.map_data if mindmap else None,
                 "mindmap_title": mindmap.title if mindmap else None,
+                "mindmap_needs_sync": bool(mindmap.needs_sync) if mindmap else False,
+                "mindmap_sync_reason": mindmap.sync_reason if mindmap else None,
                 "testcase_count": int(case_count),
             }
 
@@ -739,6 +784,136 @@ class WorkflowService:
         with session_scope() as session:
             row = session.query(WorkflowAnalysisEntity).filter_by(analysis_id=analysis_id, user_id=user_id).first()
             return row.to_dict() if row else None
+
+    # ==================== 分析成果编辑与按版本生成 ====================
+
+    def update_analysis(
+        self,
+        analysis_id: str,
+        user_id: str,
+        summary: Optional[str] = None,
+        test_points: Optional[List[Any]] = None,
+        requirement_analysis: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """人工编辑分析成果，并把下游标记为待同步/待复核"""
+        from data import session_scope
+        from data.entities.workflow_entity import WorkflowAnalysisEntity
+
+        with session_scope() as session:
+            row = session.query(WorkflowAnalysisEntity).filter_by(
+                analysis_id=analysis_id, user_id=user_id
+            ).first()
+            if not row:
+                raise ValueError("未找到分析记录")
+            if summary is not None:
+                row.summary = summary
+            if test_points is not None:
+                row.test_points_data = test_points
+            if requirement_analysis is not None:
+                row.requirement_analysis = requirement_analysis
+            row.updated_at = datetime.utcnow()
+
+        from services.consistency_service import get_consistency_service
+
+        impact = get_consistency_service().mark_analysis_edited(analysis_id, user_id)
+        detail = self.get_analysis_detail(analysis_id, user_id) or {}
+        return {"detail": detail, "impact": impact}
+
+    def generate_from_version(
+        self, project_id: str, version_id: str, user_id: str
+    ) -> Dict[str, Any]:
+        """按「项目 + 版本」汇总该版本的需求文档与原型图，生成 AI 需求分析"""
+        from services.version_service import get_version_service
+
+        version_service = get_version_service()
+        version = version_service.get_version(version_id, user_id)
+        if version["project_id"] != project_id:
+            raise ValueError("版本不属于该项目")
+
+        assets = version_service.list_assets(version_id, user_id)
+        docs_text = version_service.version_documents_text(version_id, user_id)
+        prototypes = [a for a in assets if a.get("kind") == "prototype"]
+        if not docs_text.strip() and not prototypes:
+            raise ValueError("该版本还没有需求文档或 UI 原型图，请先上传")
+
+        summary_parts: List[str] = []
+        test_points: List[Any] = []
+        source_names: List[str] = []
+
+        if docs_text.strip():
+            summary, points = self._extract_test_points_from_text(docs_text, user_id)
+            if summary:
+                summary_parts.append(summary)
+            test_points.extend(points or [])
+            source_names.extend(
+                a["file_name"] for a in assets if a.get("kind") == "requirement"
+            )
+
+        # 原型图逐张分析，最多 5 张，避免一次请求过大
+        for asset in prototypes[:5]:
+            try:
+                path = version_service.asset_path(asset["asset_id"], user_id)
+                content = path.read_bytes()
+                mime = "image/png" if asset.get("file_type") == "png" else "image/jpeg"
+                data_uri = f"data:{mime};base64,{base64.b64encode(content).decode()}"
+                prompt = """你是资深测试分析师。请分析这张 UI 原型图，梳理出可测试的功能点。
+请严格按如下 JSON 输出（不要 markdown、不要多余文字）：
+{
+  "summary": "对该页面的简要功能描述(100字内)",
+  "test_points": [
+    {"label": "测试点名称", "priority": "P0/P1/P2/P3", "description": "测试点验收要点"}
+  ]
+}"""
+                raw = self._llm_for(user_id).analyze_images(
+                    prompt, [data_uri], system_message=TEST_POINT_SYSTEM_PROMPT
+                )
+                data = self._extract_json(raw) or {}
+                if data.get("summary"):
+                    summary_parts.append(str(data["summary"]))
+                test_points.extend(data.get("test_points") or [])
+                source_names.append(asset["file_name"])
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(f"原型图分析失败 {asset.get('asset_id')}: {exc}")
+
+        if not test_points:
+            raise ValueError("未能从该版本的资料中提取到测试点，请检查文档内容或更换模型")
+
+        # 去重（按 label），保留首次出现
+        seen: set = set()
+        deduped: List[Any] = []
+        for point in test_points:
+            label = (
+                (point.get("label") or point.get("name") or str(point))
+                if isinstance(point, dict) else str(point)
+            )
+            key = str(label).strip()
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            deduped.append(point)
+
+        source_type = "document" if not prototypes else ("image" if not docs_text.strip() else "mixed")
+        source_name = f"{version['name']} · " + (
+            "、".join(source_names[:3]) if source_names else "版本资料"
+        )
+        summary_text = " ".join(s.strip() for s in summary_parts if s.strip())[:1500]
+
+        result = self._persist_analysis(
+            user_id,
+            source_type,
+            source_name,
+            summary_text or f"{version['name']} 需求分析",
+            deduped,
+            project_id,
+            None,
+            version_id,
+        )
+        mind_map = self.build_mindmap(result["analysis_id"], user_id)
+        logger.info(
+            f"按版本生成分析完成: {version_id} -> {result['analysis_id']}, "
+            f"测试点={len(deduped)}"
+        )
+        return {**result, "mind_map": mind_map, "version": version}
 
     # ==================== 测试用例生成 ====================
 
@@ -905,6 +1080,7 @@ class WorkflowService:
                 user_id=user_id,
                 project_id=analysis.get("project_id"),
                 requirement_id=analysis.get("requirement_id"),
+                version_id=analysis.get("version_id"),
                 replace=False,
             )
             entity = session.query(TestCaseEntity).filter_by(
@@ -956,6 +1132,7 @@ class WorkflowService:
                 user_id=user_id,
                 project_id=analysis.get("project_id"),
                 requirement_id=analysis.get("requirement_id"),
+                version_id=analysis.get("version_id"),
                 replace=True,
             )
 

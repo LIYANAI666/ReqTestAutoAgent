@@ -95,7 +95,7 @@ function resetFilters() {
 }
 
 function openProject(project: ProjectStatsItem) {
-  router.push({ path: '/analysis', query: { project_id: project.project_id } })
+  router.push({ path: `/projects/${project.project_id}` })
 }
 
 /* ===== 编辑 ===== */

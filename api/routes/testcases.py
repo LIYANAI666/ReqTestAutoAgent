@@ -112,6 +112,8 @@ class TestRunCreateRequest(BaseModel):
     suite_id: str = Field(..., description="套件ID")
     environment: Optional[str] = Field(None, description="测试环境")
     executor: Optional[str] = Field(None, description="执行人员")
+    project_id: Optional[str] = Field(None, description="归属项目")
+    version_id: Optional[str] = Field(None, description="归属项目版本")
 
 
 class TestExecutionCreateRequest(BaseModel):
@@ -384,6 +386,7 @@ async def create_test_suite(
 @router.get("/runs", response_model=List[Dict[str, Any]])
 async def get_test_runs(
     suite_id: Optional[str] = Query(None, description="套件ID"),
+    version_id: Optional[str] = Query(None, description="版本ID过滤"),
     user_id: str = Depends(get_current_user_id),
     session: Session = Depends(get_session)
 ):
@@ -395,7 +398,10 @@ async def get_test_runs(
     else:
         runs = repo.find_by_user(user_id)
 
-    return [run.to_dict() for run in runs if run.user_id == user_id]
+    items = [run.to_dict() for run in runs if run.user_id == user_id]
+    if version_id:
+        items = [item for item in items if item.get("version_id") == version_id]
+    return items
 
 
 @router.post("/runs", response_model=Dict[str, Any])
@@ -420,6 +426,8 @@ async def create_test_run(
     run = TestRunEntity(
         run_id=run_id,
         suite_id=request.suite_id,
+        project_id=request.project_id,
+        version_id=request.version_id,
         user_id=user_id,
         environment=request.environment,
         executor=request.executor,
@@ -714,6 +722,8 @@ async def get_library_test_cases(
     page: int = Query(1, ge=1, description="页码"),
     page_size: int = Query(20, ge=1, le=100, description="每页大小"),
     project_id: Optional[str] = Query(None, description="项目ID过滤"),
+    version_id: Optional[str] = Query(None, description="版本ID过滤"),
+    needs_review: Optional[bool] = Query(None, description="只看待复核"),
     module: Optional[str] = Query(None, description="模块过滤"),
     test_type: Optional[str] = Query(None, description="测试类型过滤"),
     priority: Optional[str] = Query(None, description="优先级过滤"),
@@ -739,6 +749,10 @@ async def get_library_test_cases(
     # 应用过滤条件
     if project_id:
         query = query.filter(TestCaseEntity.project_id == project_id)
+    if version_id:
+        query = query.filter(TestCaseEntity.version_id == version_id)
+    if needs_review is not None:
+        query = query.filter(TestCaseEntity.needs_update == needs_review)
     if module:
         query = query.filter(TestCaseEntity.module == module)
     if test_type:

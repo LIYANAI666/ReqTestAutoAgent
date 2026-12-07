@@ -34,6 +34,7 @@ import type { BusinessNode, MindMapNodeType } from '@/components/mind-map/types'
 import {
   workflowApi,
   type AnalysisRecord,
+  type ImpactReport,
   type MindMapBackendNode,
   type MindMapData,
   type MindMapVersionItem
@@ -349,6 +350,15 @@ async function save(manual = true) {
     dirty.value = false
     await loadVersions()
     if (manual) ElMessage.success(t('mindmap.savedVersion', { version: versionNo.value }))
+
+    // 结构变更已同步到用例，明确告知影响范围，避免用户以为只是存了个版本
+    const impact = (saved as unknown as { impact?: ImpactReport } | undefined)?.impact
+    const renamed = impact?.renamed?.length ?? 0
+    const orphaned = impact?.orphaned_cases ?? 0
+    const uncovered = impact?.uncovered_nodes?.length ?? 0
+    if (impact && (renamed > 0 || orphaned > 0 || uncovered > 0)) {
+      ElMessage.info(t('mindmap.impactSynced', { renamed, orphaned, uncovered }))
+    }
   } catch (error) {
     // 保存失败时保留画布内容与 dirty 状态，避免用户修改丢失
     ElMessage.error(resolveError(error, t('mindmap.saveFailed')))

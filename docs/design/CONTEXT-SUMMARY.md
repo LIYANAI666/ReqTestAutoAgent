@@ -148,6 +148,59 @@
 
 **验证**：`/workflow/analyses`、`/projects`、`/testcases/library`、`/testcases/stats`、`/notifications/unread-count`、`/llm/providers`、`/demo/dataset` 全部 200；`/analysis`、`/testcases`、`/projects` 页面无「加载失败」。
 
+## 七之十、项目版本（迭代）与跨板块一致性（2026-12-07）
+
+**需求**：项目里要按版本迭代存放需求文档与 UI 原型；AI 需求分析/脑图/用例/执行都要能「选项目 + 选版本」生成；分析成果可人工改；改上游要正确带动所有下游。
+
+**架构选择**：不新开一级菜单，而是把「版本」做成贯穿现有链路的维度，并在项目列表下新增详情页承载版本与资产。
+
+### 数据模型
+
+| 表 / 列 | 说明 |
+|---|---|
+| `project_versions`（新） | version_id / project_id / name / code / status / sort_order |
+| `version_assets`（新） | asset_id / version_id / kind(`requirement`\|`prototype`) / 文件元信息 / `content_text`（文档正文） |
+| `workflow_analyses.version_id`（新列） | 分析归属版本 |
+| `workflow_mind_maps.needs_sync` / `sync_reason`（新列） | 上游改动后脑图待同步 |
+| `test_cases.version_id` / `test_runs.version_id` / `test_runs.project_id`（新列） | 用例与执行批次按版本归档 |
+
+`data/schema.py` 新增 `create_missing_tables(url)`，启动时先补建缺失表再补列 —— 迁移链在老库不可靠（见七之九），新表不能只靠迁移。
+
+### 接口
+
+- `GET/POST /projects/{pid}/versions`、`GET/PUT/DELETE /versions/{vid}`、`GET /versions/{vid}/overview`
+- `GET/POST /versions/{vid}/assets`、`GET /assets/{id}`、`GET /assets/{id}/file`、`DELETE /assets/{id}`
+- `POST /workflow/analyses/generate` `{project_id, version_id}`：汇总该版本文档正文 + 原型图（≤5 张）生成分析
+- `PUT /workflow/analyses/{id}`：人工编辑摘要/测试点/结构化事实
+- `POST /workflow/analyses/{id}/sync`：按当前分析重建脑图并传播
+- `GET /workflow/analyses?project_id=&version_id=`、`GET /testcases/library?version_id=&needs_review=`、`GET /testcases/runs?version_id=`
+
+### 一致性规则（`services/consistency_service.py`）
+
+1. **分析被改** → `analysis.status=edited`、脑图 `needs_sync=True`、该分析下所有用例 `needs_update=True`（带原因）。
+2. **脑图保存** → 与保存前结构做 diff（优先按 `node_id` 判重命名，整体重建退化为「父路径+标签」判增删）：
+   - 主/子功能重命名：**直接改写**用例的 `main_function` / `sub_function`（确定性，不调模型）；
+   - 节点删除：对应用例标记待复核，**不自动删**；
+   - 新增节点：进入「未覆盖」清单。
+3. **同步下游**：只重建脑图骨架 + 结构传播，**不覆盖人工改过的用例正文**；返回影响报告。
+4. 保存脑图接口把 `impact` 一起返回，前端保存后提示「重命名 N 处 / 待复核 M 条 / 未覆盖 K 个」。
+
+### 前端
+
+- 新增 `views/ProjectDetailView.vue`（路由 `/projects/:projectId`）：左版本列表、右版本资料（文档列表 + 原型缩略图 + 预览/下载/删除）、「生成 AI 需求分析」直达 `/analysis?analysis_id=...`。
+- `AnalysisView`：顶部「分析范围」= 项目 + 版本；「按版本生成分析」；「编辑分析成果」弹窗（摘要 + 测试点增删改）；待同步横幅 + 「同步下游」。
+- `MindMapView`：保存后额外提示传播结果。
+- `TestCasesView`：版本筛选、复核状态筛选、标题列「待复核」标记；顺手修了 `loadProjects` 读错字段（`project_list` → `items`）导致项目下拉永远为空、以及固定右列遮住「测试结果」列的布局问题。
+- `TestRunsView`：从项目详情进入时按版本过滤批次。
+
+### 验证
+
+- 后端 **396 passed / 1 skipped**（新增版本 6 条、一致性 7 条、建表 1 条）；前端 **97 passed**，`vue-tsc` 0 错误。
+- 线上实测：建版本 → 传 md（解析出正文）+ png → 概览计数正确 → 下载 200；分析详情 `testcase_count=3`、`needs_sync=true`；脑图把子功能「连续失败锁定」改名为「连续失败锁定与解锁」后，`impact.renamed[0].cases=1` 且用例 TC-0003 的 `sub_function` 同步变更（随后已还原）。
+- 截图：项目详情、分析范围筛选、编辑弹窗、待同步横幅、用例待复核标记，控制台无 4xx/5xx。
+
+**未验证**：`POST /analyses/generate` 与 `/sync` 需要真实模型；线上仍未配置 Provider，只能验证到「未配置模型」的报错路径。
+
 ## 八、线上部署（2026-12-04 已完成）
 
 **结论**：`http://223.4.179.237:8080` 已更新为最新构建（`index-BVxLCyK4.js`），访客登录端到端可用。

@@ -57,7 +57,8 @@ export const testcaseApi = {
 
   // ===== 测试用例库API（用户隔离） =====
   getLibraryList(params: {
-    page?: number; page_size?: number; project_id?: string;
+    page?: number; page_size?: number; project_id?: string; version_id?: string;
+    needs_review?: boolean;
     module?: string; test_type?: string; priority?: string;
     status?: string; keyword?: string
   }): Promise<PageResponse<TestCase>> {
@@ -137,8 +138,8 @@ export const suiteApi = {
 
 export const runApi = {
   /** 当前用户的执行批次列表 */
-  getList(): Promise<TestRun[]> {
-    return get('/testcases/runs')
+  getList(params?: { version_id?: string }): Promise<TestRun[]> {
+    return get('/testcases/runs', { params })
   },
 
   /** 批次详情（含执行明细） */
@@ -146,7 +147,10 @@ export const runApi = {
     return get(`/testcases/runs/${runId}`)
   },
 
-  create(data: { suite_id: string; environment?: string; executor?: string }): Promise<TestRun> {
+  create(data: {
+    suite_id: string; environment?: string; executor?: string;
+    project_id?: string; version_id?: string
+  }): Promise<TestRun> {
     return post('/testcases/runs', data)
   },
 

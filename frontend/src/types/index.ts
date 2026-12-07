@@ -36,6 +36,11 @@ export interface TestCase {
   mindmap_version_id?: string | null
   generation_task_id?: string | null
   test_result?: string | null
+  /** 归属项目版本（迭代） */
+  version_id?: string | null
+  /** 上游变更后待复核 */
+  needs_update?: boolean
+  update_reason?: string | null
   created_at: string
   updated_at: string
   deleted_at: string | null
@@ -66,6 +71,8 @@ export interface TestSuite {
 export interface TestRun {
   run_id: string
   suite_id: string
+  project_id?: string | null
+  version_id?: string | null
   user_id?: string
   environment?: string | null
   executor?: string | null

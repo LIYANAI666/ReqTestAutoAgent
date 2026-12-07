@@ -34,8 +34,11 @@ export interface AnalysisRecord {
   source_type: string
   summary: string
   status: string
+  project_id?: string | null
+  version_id?: string | null
   test_point_count: number
   has_mindmap: boolean
+  needs_sync?: boolean
   testcase_count: number
   created_at: string | null
   updated_at: string | null
@@ -69,13 +72,31 @@ export interface AnalysisDetail {
     source_type: string
     summary: string
     status: string
+    project_id?: string | null
+    version_id?: string | null
+    requirement_id?: string | null
     test_points: unknown[]
+    requirement_analysis?: Record<string, unknown>
     created_at: string | null
     updated_at: string | null
   }
   mind_map: AnalysisMindMap | null
   mindmap_title: string | null
+  mindmap_needs_sync?: boolean
+  mindmap_sync_reason?: string | null
   testcase_count: number
+}
+
+/** 一致性影响报告：上游改动传播到下游的结果 */
+export interface ImpactReport {
+  renamed?: Array<{ level: string; from: string; to: string; parent_label?: string; cases?: number }>
+  orphaned_cases?: number
+  uncovered_nodes?: string[]
+  affected_cases?: number
+  removed_nodes?: number
+  added_nodes?: number
+  mindmap_needs_sync?: boolean
+  reason?: string
 }
 
 export interface AnalysisListResponse {
@@ -139,9 +160,43 @@ export interface AnalysisDetailResponse {
 }
 
 export const workflowApi = {
-  /** 列出当前用户的需求分析记录 */
-  listAnalyses(limit = 20): Promise<AnalysisListResponse> {
-    return get(`${BASE}/analyses`, { params: { limit } })
+  /** 列出当前用户的需求分析记录（可按项目/版本过滤） */
+  listAnalyses(
+    limit = 20,
+    filters?: { projectId?: string; versionId?: string }
+  ): Promise<AnalysisListResponse> {
+    return get(`${BASE}/analyses`, {
+      params: {
+        limit,
+        project_id: filters?.projectId || undefined,
+        version_id: filters?.versionId || undefined
+      }
+    })
+  },
+
+  /** 按「项目 + 版本」汇总该版本资料并生成需求分析 */
+  generateAnalysis(projectId: string, versionId: string): Promise<WorkflowResponse> {
+    return post(`${BASE}/analyses/generate`, { project_id: projectId, version_id: versionId }, {
+      // 汇总文档与原型图后调用模型，耗时较长
+      timeout: 300000
+    })
+  },
+
+  /** 人工编辑分析成果（摘要 / 测试点 / 结构化事实） */
+  updateAnalysis(
+    analysisId: string,
+    payload: {
+      summary?: string
+      test_points?: unknown[]
+      requirement_analysis?: Record<string, unknown>
+    }
+  ): Promise<WorkflowResponse> {
+    return put(`${BASE}/analyses/${analysisId}`, payload)
+  },
+
+  /** 按当前分析成果重建脑图，并把结构变更传播到测试用例 */
+  syncAnalysis(analysisId: string): Promise<WorkflowResponse> {
+    return post(`${BASE}/analyses/${analysisId}/sync`, {}, { timeout: 180000 })
   },
 
   /** 获取单条需求分析详情 */
@@ -153,12 +208,13 @@ export const workflowApi = {
   upload(
     file: File,
     onProgress?: (percent: number) => void,
-    options?: { projectId?: string; requirementId?: string }
+    options?: { projectId?: string; requirementId?: string; versionId?: string }
   ): Promise<WorkflowResponse> {
     const formData = new FormData()
     formData.append('file', file)
     if (options?.projectId) formData.append('project_id', options.projectId)
     if (options?.requirementId) formData.append('requirement_id', options.requirementId)
+    if (options?.versionId) formData.append('version_id', options.versionId)
     return post(`${BASE}/upload`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
       // 需求解析与思维导图生成依赖 LLM，耗时较长

@@ -22,6 +22,7 @@ class WorkflowAnalysisEntity(Base):
     source_type = Column(String(20))  # image / document / text
     source_name = Column(String(500))
     project_id = Column(String(50), index=True)      # 归属项目（上传时传入）
+    version_id = Column(String(50), index=True)      # 归属项目版本（迭代）
     requirement_id = Column(String(50), index=True)  # 归属需求（上传时传入）
     summary = Column(Text)  # 文档/图片摘要
     requirement_analysis = Column(JSON)  # 结构化需求事实（业务规则/页面/交互/约束）
@@ -41,6 +42,7 @@ class WorkflowAnalysisEntity(Base):
             "source_type": self.source_type,
             "source_name": self.source_name,
             "project_id": self.project_id,
+            "version_id": self.version_id,
             "requirement_id": self.requirement_id,
             "summary": self.summary,
             "requirement_analysis": self.requirement_analysis,
@@ -68,6 +70,10 @@ class WorkflowMindMapEntity(Base):
     current_version_id = Column(String(50), index=True)
     version_no = Column(Integer, default=1)
 
+    # 一致性：上游需求分析被人工修改后，脑图需要重新同步
+    needs_sync = Column(Boolean, default=False, index=True)
+    sync_reason = Column(String(500))
+
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -82,6 +88,8 @@ class WorkflowMindMapEntity(Base):
             "total_nodes": self.total_nodes,
             "current_version_id": self.current_version_id,
             "version_no": self.version_no,
+            "needs_sync": bool(self.needs_sync),
+            "sync_reason": self.sync_reason,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }

@@ -19,6 +19,7 @@ import PageHeader from '@/components/ui/PageHeader.vue'
 import StatusTag from '@/components/ui/StatusTag.vue'
 import { testcaseApi, type TestCaseAudit } from '@/api/testcase'
 import { projectApi } from '@/api/project'
+import { versionApi, type ProjectVersion } from '@/api/version'
 import { workflowApi, type AnalysisRecord } from '@/api/workflow'
 import type { TestCase } from '@/types'
 import { formatDateTime } from '@/utils/format'
@@ -44,6 +45,9 @@ const loadError = ref('')
 
 const projects = ref<Array<{ project_id: string; name: string }>>([])
 const projectId = ref(typeof route.query.project_id === 'string' ? route.query.project_id : '')
+const versions = ref<ProjectVersion[]>([])
+const versionId = ref(typeof route.query.version_id === 'string' ? route.query.version_id : '')
+const onlyReview = ref(false)
 
 const keyword = ref('')
 const filterMain = ref('')
@@ -131,13 +135,34 @@ function summary(value: unknown, max = 40): string {
 /* ===== 加载 ===== */
 async function loadProjects() {
   try {
-    const response = (await projectApi.getList()) as unknown as {
-      project_list?: Array<{ project_id: string; name: string }>
-    }
-    projects.value = response.project_list ?? []
+    const response = await projectApi.getList()
+    projects.value = (response.items ?? []).map((item) => ({
+      project_id: item.project_id,
+      name: item.name
+    }))
   } catch {
     projects.value = []
   }
+}
+
+async function loadVersions() {
+  if (!projectId.value) {
+    versions.value = []
+    versionId.value = ''
+    return
+  }
+  try {
+    const result = await versionApi.list(projectId.value)
+    versions.value = result.data.items
+  } catch {
+    versions.value = []
+  }
+}
+
+async function onProjectChange() {
+  versionId.value = ''
+  await loadVersions()
+  await loadCases()
 }
 
 async function loadCases() {
@@ -150,7 +175,8 @@ async function loadCases() {
       const response = await testcaseApi.getLibraryList({
         page: current,
         page_size: size,
-        project_id: projectId.value || undefined
+        project_id: projectId.value || undefined,
+        version_id: versionId.value || undefined
       })
       const items = (response.items ?? []) as LibraryCase[]
       collected.push(...items)
@@ -178,6 +204,7 @@ const subOptions = computed(() =>
 const filtered = computed(() => {
   const kw = keyword.value.trim().toLowerCase()
   return cases.value.filter((item) => {
+    if (onlyReview.value && !item.needs_update) return false
     if (filterMain.value && item.module !== filterMain.value) return false
     if (filterSub.value && caseSubFunction(item) !== filterSub.value) return false
     if (filterPriority.value && item.priority !== filterPriority.value) return false
@@ -634,6 +661,7 @@ async function closeAiDialog() {
 
 onMounted(async () => {
   await loadProjects()
+  await loadVersions()
   await loadCases()
 })
 </script>
@@ -659,9 +687,25 @@ onMounted(async () => {
 
     <AppCard flush>
       <div class="filters">
-        <el-select v-model="projectId" class="filters__item" :placeholder="t('cases.project')" @change="loadCases">
+        <el-select v-model="projectId" class="filters__item" :placeholder="t('cases.project')" @change="onProjectChange">
           <el-option :label="t('cases.allProjects')" value="" />
           <el-option v-for="item in projects" :key="item.project_id" :label="item.name" :value="item.project_id" />
+        </el-select>
+
+        <el-select
+          v-model="versionId"
+          class="filters__item"
+          :disabled="!projectId"
+          :placeholder="t('cases.version')"
+          clearable
+          @change="loadCases"
+        >
+          <el-option v-for="item in versions" :key="item.version_id" :label="item.name" :value="item.version_id" />
+        </el-select>
+
+        <el-select v-model="onlyReview" class="filters__item filters__item--sm" :placeholder="t('cases.reviewFilter')">
+          <el-option :label="t('cases.allCases')" :value="false" />
+          <el-option :label="t('cases.onlyReview')" :value="true" />
         </el-select>
 
         <el-input
@@ -750,10 +794,10 @@ onMounted(async () => {
           <el-table-column :label="t('cases.colId')" width="118">
             <template #default="{ row }">{{ row.case_no || row.test_id }}</template>
           </el-table-column>
-          <el-table-column prop="module" :label="t('cases.mainFunction')" width="130" show-overflow-tooltip>
+          <el-table-column prop="module" :label="t('cases.mainFunction')" width="120" show-overflow-tooltip>
             <template #default="{ row }">{{ row.module || '-' }}</template>
           </el-table-column>
-          <el-table-column :label="t('cases.subFunction')" width="130" show-overflow-tooltip>
+          <el-table-column :label="t('cases.subFunction')" width="120" show-overflow-tooltip>
             <template #default="{ row }">{{ caseSubFunction(row) || '-' }}</template>
           </el-table-column>
           <el-table-column :label="t('cases.priority')" width="86" align="center">
@@ -761,17 +805,28 @@ onMounted(async () => {
               <StatusTag :value="row.priority" kind="priority" />
             </template>
           </el-table-column>
-          <el-table-column prop="title" :label="t('cases.colTitle')" min-width="200" show-overflow-tooltip />
-          <el-table-column :label="t('cases.colPrecondition')" min-width="150" show-overflow-tooltip>
+          <el-table-column :label="t('cases.colTitle')" min-width="220" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span>{{ row.title }}</span>
+              <el-tooltip
+                v-if="row.needs_update"
+                :content="row.update_reason || t('cases.needsReviewHint')"
+                placement="top"
+              >
+                <span class="review-flag">{{ t('cases.needsReview') }}</span>
+              </el-tooltip>
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('cases.colPrecondition')" min-width="130" show-overflow-tooltip>
             <template #default="{ row }">{{ summary(row.preconditions) }}</template>
           </el-table-column>
-          <el-table-column :label="t('cases.colSteps')" min-width="180" show-overflow-tooltip>
+          <el-table-column :label="t('cases.colSteps')" min-width="150" show-overflow-tooltip>
             <template #default="{ row }">{{ summary(row.test_steps, 60) }}</template>
           </el-table-column>
-          <el-table-column :label="t('cases.colExpected')" min-width="160" show-overflow-tooltip>
+          <el-table-column :label="t('cases.colExpected')" min-width="140" show-overflow-tooltip>
             <template #default="{ row }">{{ row.expected_result || '-' }}</template>
           </el-table-column>
-          <el-table-column :label="t('cases.testResult')" width="110" align="center">
+          <el-table-column :label="t('cases.testResult')" width="100" align="center">
             <template #default="{ row }">
               <el-dropdown trigger="click" @command="(command: string) => updateResult(row, command)">
                 <span class="result-pill" :class="`is-${caseResult(row)}`">
@@ -787,7 +842,7 @@ onMounted(async () => {
               </el-dropdown>
             </template>
           </el-table-column>
-          <el-table-column :label="t('cases.colActions')" width="170" fixed="right">
+          <el-table-column :label="t('cases.colActions')" width="150">
             <template #default="{ row }">
               <el-button link type="primary" @click="openDetail(row)">{{ t('cases.view') }}</el-button>
               <el-button link type="primary" @click="openEdit(row)">{{ t('cases.edit') }}</el-button>
@@ -1315,5 +1370,17 @@ onMounted(async () => {
   .filters__date {
     width: 200px;
   }
+}
+
+.review-flag {
+  margin-left: 6px;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 18px;
+  border-radius: 999px;
+  background: var(--rt-warning-soft);
+  color: var(--rt-warning-text);
+  border: 1px solid var(--rt-warning-border);
+  white-space: nowrap;
 }
 </style>
