@@ -684,7 +684,7 @@ const enUS: Record<string, string> = {
   'login.or': 'or',
   'login.skipLogin': 'Skip sign-in and browse',
   'login.skipLoginLoading': 'Entering…',
-  'login.skipLoginHint': 'Browse as a guest; data is kept separately. Register anytime.',
+  'login.skipLoginHint': 'Browse as a guest. Demo data resets on every entry; register anytime.',
   'login.guestEntered': "You're browsing as a guest",
   'login.guestFailed': 'Guest sign-in failed, please retry later',
   'login.register': 'Sign up',

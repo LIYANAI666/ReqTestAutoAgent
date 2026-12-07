@@ -55,6 +55,9 @@ class Settings(BaseSettings):
     # 注意：访客可正常调用业务接口（数据落在访客账号内），会消耗 LLM 额度。
     GUEST_LOGIN_ENABLED: bool = True
     GUEST_USERNAME: str = "guest"
+    # 访客沙箱：每次「跳过登录」清空该账号的业务数据，保证访客每次进来都是初始状态。
+    # 访客是共享账号，不清会看到上一个访客留下的项目/用例。关闭后数据会累积。
+    GUEST_RESET_ON_LOGIN: bool = True
     
     # Prompt 治理
     PROMPTS_ENABLED: bool = True  # 是否使用 config/prompts.yaml 覆盖内置模板

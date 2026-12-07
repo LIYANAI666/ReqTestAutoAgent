@@ -676,7 +676,7 @@ const zhCN: Record<string, string> = {
   'login.or': '或',
   'login.skipLogin': '跳过登录，直接浏览',
   'login.skipLoginLoading': '正在进入…',
-  'login.skipLoginHint': '以访客身份进入，数据独立存放；随时可注册正式账号',
+  'login.skipLoginHint': '以访客身份进入，每次进入都会重置演示数据；随时可注册正式账号',
   'login.guestEntered': '已进入访客模式',
   'login.guestFailed': '访客登录失败，请稍后重试',
   'login.register': '注册',

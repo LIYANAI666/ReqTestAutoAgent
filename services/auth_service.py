@@ -304,6 +304,19 @@ class AuthService:
 
         result = self._complete_login(user, ip_address, user_agent)
         result["message"] = "已进入访客模式"
+
+        # 访客是共享账号：清空上一轮留下的演示数据，保证每次进来都是「初始状态」。
+        # 清理失败不能挡住登录 —— 进得来比数据干净更重要，失败只记 warning。
+        if getattr(settings, "GUEST_RESET_ON_LOGIN", True):
+            try:
+                from services.guest_sandbox_service import reset_guest_sandbox
+
+                cleared = reset_guest_sandbox(user.user_id)
+                if cleared and isinstance(result.get("data"), dict):
+                    result["data"]["sandbox_reset"] = cleared
+            except Exception as exc:
+                logger.warning("重置访客沙箱失败（不影响登录）: %s", exc)
+
         return result
 
     def verify_token(self, token: str) -> Optional[Dict[str, Any]]:
