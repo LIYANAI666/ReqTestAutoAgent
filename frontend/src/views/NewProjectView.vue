@@ -8,7 +8,7 @@
  * 说明：后端 /workflow/upload 依赖 LLM，未配置密钥时会返回明确错误，
  * 此时项目会保留、文件标记失败并可重试，不做任何“假成功”。
  */
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
@@ -20,12 +20,25 @@ import {
   Loading,
   Picture,
   Right,
-  UploadFilled
+  UploadFilled,
+  Warning
 } from '@element-plus/icons-vue'
 import AppCard from '@/components/ui/AppCard.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import { projectApi } from '@/api/project'
 import { workflowApi } from '@/api/workflow'
+import { isLlmReady } from '@/utils/llmReady'
+import {
+  preserveOnNextMount,
+  resetWizardState,
+  skipLeaveGuard,
+  wizardCreatedId,
+  wizardFiles,
+  wizardForm,
+  wizardStep,
+  type WizardFileItem,
+  type WizardItemStatus
+} from '@/stores/projectWizard'
 import { t } from '@/i18n'
 
 const router = useRouter()
@@ -34,33 +47,17 @@ const DOC_EXTS = ['pdf', 'docx', 'md', 'txt']
 const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp']
 const MAX_SIZE = 50 * 1024 * 1024
 
-type ItemStatus = 'pending' | 'uploading' | 'success' | 'failed'
+type ItemStatus = WizardItemStatus
+type FileItem = WizardFileItem
 
-interface FileItem {
-  uid: string
-  file: File
-  name: string
-  size: number
-  ext: string
-  isImage: boolean
-  status: ItemStatus
-  progress: number
-  analysisId?: string
-  error?: string
-}
-
-const step = ref(0)
-const files = ref<FileItem[]>([])
+// 状态放在模块级 store：去「AI 模型管理」配好 key 再回来，文件与表单都还在
+const step = wizardStep
+const files = wizardFiles
 const dragging = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 
 const formRef = ref<FormInstance>()
-const form = reactive({
-  name: '',
-  description: '',
-  source: 'prd',
-  includePrototype: false
-})
+const form = wizardForm
 
 const rules = computed<FormRules>(() => ({
   name: [
@@ -86,8 +83,55 @@ const sourceLabel = computed(
 )
 
 const creating = ref(false)
-const createdProjectId = ref('')
+const createdProjectId = wizardCreatedId
 const created = computed(() => Boolean(createdProjectId.value))
+
+/**
+ * 模型就绪状态：null 表示还没探测完。
+ * 未配置时整页顶部给横幅，点「创建项目」再拦一次并引导去配置，
+ * 而不是让文件上传阶段逐个报「未配置密钥」。
+ */
+const llmReady = ref<boolean | null>(null)
+
+async function refreshLlmReady() {
+  llmReady.value = await isLlmReady()
+}
+
+onMounted(() => {
+  // 只有「去配置模型」这种主动离开才恢复上一次的进度，正常进入一律重来
+  if (!preserveOnNextMount.value) resetWizardState()
+  preserveOnNextMount.value = false
+  refreshLlmReady()
+})
+
+function goConfigureModel() {
+  // 记住这次离开是有意的：保住已上传文件，同时跳过「放弃创建」确认
+  preserveOnNextMount.value = true
+  skipLeaveGuard.value = true
+  router.push('/models')
+}
+
+/** 未配置模型时拦下创建动作，并给出唯一有效出路：去配置 */
+async function confirmLlmGate(): Promise<boolean> {
+  if (llmReady.value === null) await refreshLlmReady()
+  if (llmReady.value !== false) return true
+
+  try {
+    await ElMessageBox.confirm(
+      t('createProject.llmRequiredBody'),
+      t('createProject.llmRequiredTitle'),
+      {
+        confirmButtonText: t('createProject.llmGoConfig'),
+        cancelButtonText: t('common.cancel'),
+        type: 'warning'
+      }
+    )
+    goConfigureModel()
+  } catch {
+    // 用户选择取消：留在当前页，不创建项目
+  }
+  return false
+}
 
 const successCount = computed(() => files.value.filter((item) => item.status === 'success').length)
 const failedCount = computed(() => files.value.filter((item) => item.status === 'failed').length)
@@ -189,6 +233,13 @@ function goNext() {
   step.value = 1
 }
 
+/** 配置页的「下一步」：先校验表单再进确认页，避免确认页再回头校验（表单已卸载，校验必然失败） */
+async function goConfirm() {
+  const valid = await formRef.value?.validate().catch(() => false)
+  if (!valid) return
+  step.value = 2
+}
+
 function goPrev() {
   step.value = Math.max(0, step.value - 1)
 }
@@ -225,15 +276,18 @@ async function uploadItem(item: FileItem) {
 }
 
 async function handleCreate() {
-  const valid = await formRef.value?.validate().catch(() => false)
-  if (!valid) {
+  // 确认页的表单已经卸载，不能再依赖 formRef 校验，改为直接判关键字段
+  if (!form.name.trim()) {
     step.value = 1
+    ElMessage.warning(t('createProject.nameRequired'))
     return
   }
   if (files.value.length === 0) {
     step.value = 0
+    ElMessage.warning(t('createProject.noFiles'))
     return
   }
+  if (!(await confirmLlmGate())) return
 
   creating.value = true
   try {
@@ -265,13 +319,7 @@ async function retryFailed() {
 }
 
 function resetWizard() {
-  step.value = 0
-  files.value = []
-  createdProjectId.value = ''
-  form.name = ''
-  form.description = ''
-  form.source = 'prd'
-  form.includePrototype = false
+  resetWizardState()
 }
 
 async function copyProjectId() {
@@ -287,6 +335,11 @@ onBeforeRouteLeave(async () => {
   if (creating.value) {
     ElMessage.warning(t('common.loading'))
     return false
+  }
+  // 去配置模型属于用户明确选择，不该再弹「放弃创建」
+  if (skipLeaveGuard.value) {
+    skipLeaveGuard.value = false
+    return true
   }
   if (created.value || files.value.length === 0) return true
   try {
@@ -314,6 +367,17 @@ onBeforeRouteLeave(async () => {
     />
 
     <AppCard class="wizard">
+      <div v-if="llmReady === false" class="llm-banner">
+        <el-icon class="llm-banner__icon"><Warning /></el-icon>
+        <div class="llm-banner__body">
+          <p class="llm-banner__title">{{ t('createProject.llmBannerTitle') }}</p>
+          <p class="llm-banner__text">{{ t('createProject.llmBannerBody') }}</p>
+        </div>
+        <el-button size="small" type="primary" @click="goConfigureModel">
+          {{ t('createProject.llmBannerAction') }}
+        </el-button>
+      </div>
+
       <el-steps :active="stepsActive" finish-status="success" align-center class="wizard__steps">
         <el-step :title="t('createProject.stepUpload')" />
         <el-step :title="t('createProject.stepConfig')" />
@@ -450,7 +514,7 @@ onBeforeRouteLeave(async () => {
 
         <div class="pane__actions">
           <el-button @click="goPrev">{{ t('createProject.prev') }}</el-button>
-          <el-button type="primary" @click="step = 2">{{ t('createProject.next') }}</el-button>
+          <el-button type="primary" @click="goConfirm">{{ t('createProject.next') }}</el-button>
         </div>
       </div>
 
@@ -584,6 +648,43 @@ onBeforeRouteLeave(async () => {
 
 .wizard__steps {
   margin: 4px 0 26px;
+}
+
+/* 未配置模型时的整页提示条：只在确实没有可用配置时出现 */
+.llm-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--rt-warning-border);
+  border-radius: var(--rt-radius-md);
+  background: var(--rt-warning-soft);
+}
+
+.llm-banner__icon {
+  font-size: 18px;
+  color: var(--rt-warning-text);
+  flex-shrink: 0;
+}
+
+.llm-banner__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.llm-banner__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--rt-warning-text);
+}
+
+.llm-banner__text {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--rt-text-2);
 }
 
 .pane {
