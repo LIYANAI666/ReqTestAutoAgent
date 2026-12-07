@@ -104,6 +104,8 @@
 
 **测试**：`tests/api/test_notifications.py`（12）、`notification-store.spec.ts`（9）、`notification-text.spec.ts`（14）
 
+**失败文案**：未配置模型时原报 `unknown`「发生未识别的错误」，已新增 `llm_not_configured` 分类（`utils/llm_errors.py`，action=`update_config` → 前端跳 `/models`）。该判断必须排在鉴权之前，否则原文里的 `api_key` 字样会被误判成「Key 无效」。
+
 ## 七之七、演示模式（Demo）
 
 **目标**：把首页原本的占位卡片变成可点的完整演示链路，未登录/未配 LLM 也能看到产品形态。
