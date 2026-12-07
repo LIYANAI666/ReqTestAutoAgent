@@ -15,7 +15,7 @@
 
 ## 二、测试基线（最新）
 
-- 后端 **407 passed / 1 skipped**：`.venv310\Scripts\python.exe -m pytest tests -q`
+- 后端 **411 passed / 1 skipped**：`.venv310\Scripts\python.exe -m pytest tests -q`
 - 前端 **100 passed**、`vue-tsc` 0 错误、`vite build` 成功
 - skip 项 = `test_start_graph_workflow_with_text`，由 `tests/llm_probe.py` 真实探活决定（DeepSeek 余额为负 → 自动 skip，充值后自动转执行）
 
@@ -31,6 +31,7 @@
 | 消息中心 | `data/entities/notification_entity.py` + `services/notification_service.py` + `api/routes/notification.py`；写入点在 `orchestrator/graph/service.py` start/confirm 终态（try/except 包裹，不影响主流程）；前端 `TopBar` 铃铛 + `NotificationsView.vue` |
 | 演示模式 | `services/demo_service.py`（`analysis.counts` 由树结构推导）+ `api/routes/demo.py`；前端 `/demo` 阶段轨 01→02→03 |
 | 新建项目模型门禁 | `frontend/src/utils/llmReady.ts`；向导状态存 `stores/projectWizard.ts`（去配模型再回来文件不丢） |
+| 访客沙箱重置 | `services/guest_sandbox_service.reset_guest_sandbox()`，`login_as_guest` 签发 token 后调用；开关 `GUEST_RESET_ON_LOGIN`（默认开）。按「子→父」清 14 张业务表 + 删 `uploads/{project_id}`；**不删账号、不删 `login_logs`** |
 
 ## 四、项目版本（迭代）与跨板块一致性（2026-12-07）
 
@@ -133,6 +134,7 @@
 | 逻辑冲突 / 复核轮 | `utils/logic_conflicts.py`、`utils/logic_critic.py`、`utils/llm_errors.py` |
 | LLM 探活 | `tests/llm_probe.py` |
 | 前端入口门禁 | `frontend/src/utils/llmReady.ts` |
+| 访客沙箱重置 | `services/guest_sandbox_service.py`、`services/auth_service.py`（`login_as_guest`） |
 | 前端版本详情 | `frontend/src/views/ProjectDetailView.vue`、`frontend/src/api/version.ts` |
 | 脑图编辑器 | `frontend/src/components/mind-map/MindMapEditor.vue`、`views/MindMapView.vue` |
 | 设计令牌 / 深色覆盖 | `frontend/src/styles/tokens.css`、`styles/element-overrides.css`、`style.css` |
@@ -145,6 +147,7 @@
 
 | commit | 内容 |
 |---|---|
+| `80ac27a` | 访客每次进入重置业务数据 |
 | `68261fd` | 模型配置四态 + 其他模型接入 |
 | `eaf8f73` | docs：模型四态方案 |
 | `6a33969` | 脑图画布空白与版本维度收尾 |
