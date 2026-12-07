@@ -6,6 +6,8 @@ AI 调用优先使用用户在「AI 模型管理」中设为默认且已启用�
 from dataclasses import dataclass, field
 from typing import Dict, Optional
 
+from sqlalchemy import or_
+
 
 @dataclass(frozen=True)
 class UserLLMSettings:
@@ -32,6 +34,15 @@ def resolve_user_llm_settings(user_id: Optional[str]) -> Optional[UserLLMSetting
         row = (
             session.query(LLMProviderConfigEntity)
             .filter_by(user_id=user_id, is_default=True, is_enabled=True)
+            # 已知测试失败的配置不要再拿去调用：否则每次生成都会带着同一个坏 Key
+            # 去撞同一个错误，用户却以为「已经配好了」。
+            # 未测试（untested）仍然放行，避免强制先点「测试连接」才能用。
+            .filter(
+                or_(
+                    LLMProviderConfigEntity.last_test_status.is_(None),
+                    LLMProviderConfigEntity.last_test_status != "failed",
+                )
+            )
             .order_by(LLMProviderConfigEntity.updated_at.desc())
             .first()
         )

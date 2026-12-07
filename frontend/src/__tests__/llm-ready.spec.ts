@@ -26,6 +26,9 @@ function provider(overrides: Partial<ProviderConfig> = {}): ProviderConfig {
     last_test_message: null,
     last_test_latency_ms: 120,
     last_tested_at: null,
+    config_state: 'verified',
+    is_usable: true,
+    missing_fields: [],
     created_at: null,
     updated_at: null,
     ...overrides
@@ -54,13 +57,33 @@ beforeEach(() => {
 })
 
 describe('hasUsableProvider', () => {
-  it('启用且有密钥才算可用', () => {
+  it('已验证且启用才算可用', () => {
     expect(hasUsableProvider([provider()])).toBe(true)
   })
 
   it('未启用或没有密钥都不算可用', () => {
-    expect(hasUsableProvider([provider({ is_enabled: false })])).toBe(false)
+    expect(hasUsableProvider([provider({ is_enabled: false, is_usable: false })])).toBe(false)
     expect(hasUsableProvider([provider({ has_api_key: false })])).toBe(false)
+  })
+
+  it('只填了 Key 但没验证过不算可用', () => {
+    // 早期实现只看「有没有 Key」，随手填一串字符就会被当成已配置
+    const unverified = provider({
+      last_test_status: 'untested',
+      config_state: 'unverified',
+      is_usable: false
+    })
+    expect(hasUsableProvider([unverified])).toBe(false)
+  })
+
+  it('验证失败的配置不算可用', () => {
+    const failed = provider({ last_test_status: 'failed', config_state: 'failed', is_usable: false })
+    expect(hasUsableProvider([failed])).toBe(false)
+  })
+
+  it('旧接口没有 config_state 时按不可用处理，不误判为已配置', () => {
+    const legacy = provider({ config_state: undefined, is_usable: undefined })
+    expect(hasUsableProvider([legacy])).toBe(false)
   })
 
   it('空列表 / undefined 视为不可用', () => {

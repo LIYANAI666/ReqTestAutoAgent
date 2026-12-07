@@ -68,12 +68,29 @@ const flowSteps = [
 ]
 
 const recentProjects = computed(() => projects.value.slice(0, 5))
-const enabledModels = computed(() => modelConfigs.value.filter((item) => item.is_enabled))
+/** 只有真实连通性测试通过的配置才算「已验证」；填了 Key 不等于能用 */
+const verifiedModels = computed(() =>
+  modelConfigs.value.filter((item) => item.config_state === 'verified' && item.is_enabled)
+)
+const unverifiedModels = computed(() =>
+  modelConfigs.value.filter((item) => item.config_state !== 'verified')
+)
 const defaultModel = computed(() => modelConfigs.value.find((item) => item.is_default) || null)
 
 const llmState = computed(() => {
   const raw = health.value?.llm || ''
   if (healthError.value) return { tone: 'danger', label: t('health.unhealthy'), detail: healthError.value }
+  // 用户自己的配置优先：全局 .env 没配不代表用户没配，反之亦然
+  if (!loading.value && verifiedModels.value.length > 0) {
+    return { tone: 'success', label: t('health.ready'), detail: '' }
+  }
+  if (!loading.value && modelConfigs.value.length > 0) {
+    return {
+      tone: 'warning',
+      label: t('health.not_configured'),
+      detail: t('dashboard.modelUnverifiedHint', { count: unverifiedModels.value.length })
+    }
+  }
   if (!raw) return { tone: 'neutral', label: '-', detail: '' }
   if (raw === 'healthy') return { tone: 'success', label: t('health.healthy'), detail: '' }
   if (raw === 'not_configured') return { tone: 'warning', label: t('health.not_configured'), detail: '' }
@@ -220,12 +237,12 @@ onMounted(loadData)
 
         <div class="model-summary">
           <div class="model-summary__item">
-            <span class="model-summary__value">{{ loading ? '—' : modelConfigs.length }}</span>
-            <span class="model-summary__label">{{ t('dashboard.modelConfigured') }}</span>
+            <span class="model-summary__value">{{ loading ? '—' : verifiedModels.length }}</span>
+            <span class="model-summary__label">{{ t('dashboard.modelVerified') }}</span>
           </div>
           <div class="model-summary__item">
-            <span class="model-summary__value">{{ loading ? '—' : enabledModels.length }}</span>
-            <span class="model-summary__label">{{ t('dashboard.modelEnabled') }}</span>
+            <span class="model-summary__value">{{ loading ? '—' : unverifiedModels.length }}</span>
+            <span class="model-summary__label">{{ t('dashboard.modelUnverified') }}</span>
           </div>
           <div class="model-summary__item">
             <span class="model-summary__value model-summary__value--text">

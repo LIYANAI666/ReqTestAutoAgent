@@ -60,6 +60,100 @@ class TestProviderCatalog:
         assert providers["openai"]["status"] == "available"
         assert providers["ollama"]["status"] == "planned"
 
+    def test_catalog_offers_other_model_entry(self, client):
+        """列表里没有的服务要能通过「其他模型」接入"""
+        providers = {
+            item["provider"]: item for item in client.get(f"{API}/catalog").json()["data"]["providers"]
+        }
+        assert providers["custom"]["is_custom"] is True
+        # 常见 OpenAI 兼容厂商也要能直接选
+        for provider in ("deepseek", "moonshot", "zhipu", "siliconflow", "openrouter"):
+            assert providers[provider]["status"] == "available"
+
+
+class TestConfigState:
+    """状态必须以验证结果为准：只填了 Key 不等于已配置"""
+
+    def test_new_config_is_unverified_not_configured(self, client):
+        config = _create(client)
+
+        assert config["last_test_status"] == "untested"
+        assert config["config_state"] == "unverified"
+        assert config["is_usable"] is False
+        assert config["missing_fields"] == []
+
+    def test_missing_fields_make_it_incomplete(self, client):
+        # 用「其他模型」（无预设 Base URL）才能真的留空
+        config = _create(client, provider="custom", base_url="", model_name="")
+
+        assert config["config_state"] == "incomplete"
+        assert config["is_usable"] is False
+        assert set(config["missing_fields"]) == {"base_url", "model_name"}
+
+    def test_successful_test_promotes_to_verified(self, client, mocker):
+        config = _create(client)
+        mocked = mocker.patch("services.llm_provider_service.requests.post")
+        mocked.return_value = mocker.Mock(status_code=200, text="ok")
+
+        client.post(f"{API}/test", json={"config_id": config["config_id"]})
+
+        latest = client.get(f"{API}/{config['config_id']}").json()["data"]["config"]
+        assert latest["config_state"] == "verified"
+        assert latest["is_usable"] is True
+
+    def test_failed_test_marks_config_failed(self, client, mocker):
+        config = _create(client)
+        mocked = mocker.patch("services.llm_provider_service.requests.post")
+        mocked.return_value = mocker.Mock(status_code=401, text="invalid api key")
+
+        client.post(f"{API}/test", json={"config_id": config["config_id"]})
+
+        latest = client.get(f"{API}/{config['config_id']}").json()["data"]["config"]
+        assert latest["config_state"] == "failed"
+        assert latest["is_usable"] is False
+
+    def test_replacing_key_invalidates_previous_success(self, client, mocker):
+        """换了 Key 之后不能还显示「已验证」—— 那是个假绿灯"""
+        config = _create(client)
+        mocked = mocker.patch("services.llm_provider_service.requests.post")
+        mocked.return_value = mocker.Mock(status_code=200, text="ok")
+        client.post(f"{API}/test", json={"config_id": config["config_id"]})
+
+        updated = client.put(
+            f"{API}/{config['config_id']}", json={"api_key": "sk-brand-new-0000000000wxyz"}
+        ).json()["data"]["config"]
+
+        assert updated["last_test_status"] == "untested"
+        assert updated["config_state"] == "unverified"
+        assert updated["is_usable"] is False
+        assert updated["last_tested_at"] is None
+
+    def test_changing_model_name_invalidates_previous_success(self, client, mocker):
+        config = _create(client)
+        mocked = mocker.patch("services.llm_provider_service.requests.post")
+        mocked.return_value = mocker.Mock(status_code=200, text="ok")
+        client.post(f"{API}/test", json={"config_id": config["config_id"]})
+
+        updated = client.put(
+            f"{API}/{config['config_id']}", json={"model_name": "gpt-4o"}
+        ).json()["data"]["config"]
+
+        assert updated["config_state"] == "unverified"
+
+    def test_renaming_keeps_verification(self, client, mocker):
+        """只改备注名不影响连通性结论"""
+        config = _create(client)
+        mocked = mocker.patch("services.llm_provider_service.requests.post")
+        mocked.return_value = mocker.Mock(status_code=200, text="ok")
+        client.post(f"{API}/test", json={"config_id": config["config_id"]})
+
+        updated = client.put(
+            f"{API}/{config['config_id']}", json={"name": "生产环境配置"}
+        ).json()["data"]["config"]
+
+        assert updated["config_state"] == "verified"
+        assert updated["is_usable"] is True
+
 
 class TestProviderCrud:
     def test_create_requires_api_key(self, client):

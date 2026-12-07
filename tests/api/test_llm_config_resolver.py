@@ -87,3 +87,22 @@ class TestResolveUserLLMSettings:
     def test_other_user_config_is_not_returned(self):
         _create()
         assert resolve_user_llm_settings("someone-else") is None
+
+    def test_failed_config_is_skipped(self):
+        """已知测试失败的配置不再拿去调用，避免每次都撞同一个坏 Key"""
+        created = _create()
+
+        from data import session_scope
+
+        with session_scope() as session:
+            row = session.query(LLMProviderConfigEntity).filter_by(id=created["config_id"]).one()
+            row.last_test_status = "failed"
+            row.last_test_message = "HTTP 401"
+
+        assert resolve_user_llm_settings(USER) is None
+
+    def test_untested_config_still_resolves(self):
+        """未测试不算失败，不强制用户先点「测试连接」才能用"""
+        created = _create()
+        assert created["last_test_status"] == "untested"
+        assert resolve_user_llm_settings(USER) is not None

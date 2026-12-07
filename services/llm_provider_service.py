@@ -18,6 +18,7 @@ from utils.network_guard import UnsafeUrlError, validate_outbound_url
 from utils.llm_errors import classify_llm_error
 
 # 提供商预设（前端左侧列表使用，仅代表可配置类型，不代表已连接）
+# 运行时统一走 OpenAI 兼容的 /chat/completions，所以这里列出的都必须是兼容接口。
 PROVIDER_PRESETS: List[Dict[str, Any]] = [
     {
         "provider": "openai",
@@ -48,11 +49,47 @@ PROVIDER_PRESETS: List[Dict[str, Any]] = [
         "status": "available",
     },
     {
+        "provider": "deepseek",
+        "name": "DeepSeek",
+        "base_url": "https://api.deepseek.com/v1",
+        "default_model": "deepseek-chat",
+        "status": "available",
+    },
+    {
+        "provider": "moonshot",
+        "name": "Kimi（月之暗面）",
+        "base_url": "https://api.moonshot.cn/v1",
+        "default_model": "moonshot-v1-8k",
+        "status": "available",
+    },
+    {
+        "provider": "zhipu",
+        "name": "智谱 GLM",
+        "base_url": "https://open.bigmodel.cn/api/paas/v4",
+        "default_model": "glm-4-flash",
+        "status": "available",
+    },
+    {
+        "provider": "siliconflow",
+        "name": "硅基流动 SiliconFlow",
+        "base_url": "https://api.siliconflow.cn/v1",
+        "default_model": "Qwen/Qwen2.5-72B-Instruct",
+        "status": "available",
+    },
+    {
+        "provider": "openrouter",
+        "name": "OpenRouter（聚合）",
+        "base_url": "https://openrouter.ai/api/v1",
+        "default_model": "",
+        "status": "available",
+    },
+    {
         "provider": "custom",
-        "name": "自定义 OpenAI 兼容服务",
+        "name": "其他模型（自定义 / OpenAI 兼容）",
         "base_url": "",
         "default_model": "",
         "status": "available",
+        "is_custom": True,
     },
     {
         "provider": "ollama",
@@ -183,10 +220,18 @@ class LLMProviderService:
                 entity.name = payload["name"]
             if payload.get("provider") is not None:
                 entity.provider = payload["provider"]
+
+            # 连接参数一变，旧的测试结论就不再成立：
+            # 换了 Key / 地址 / 模型还显示「连接成功」等于给用户一个假绿灯。
+            invalidated = False
             if payload.get("base_url") is not None:
                 self._validate_base_url(payload["base_url"])
+                if (payload["base_url"] or "") != (entity.base_url or ""):
+                    invalidated = True
                 entity.base_url = payload["base_url"]
             if payload.get("model_name") is not None:
+                if (payload["model_name"] or "") != (entity.model_name or ""):
+                    invalidated = True
                 entity.model_name = payload["model_name"]
             if payload.get("is_enabled") is not None:
                 entity.is_enabled = bool(payload["is_enabled"])
@@ -198,6 +243,13 @@ class LLMProviderService:
             if api_key:
                 entity.api_key_encrypted = self.encrypt_key(api_key)
                 entity.key_mask = self.mask_key(api_key)
+                invalidated = True
+
+            if invalidated:
+                entity.last_test_status = "untested"
+                entity.last_test_message = None
+                entity.last_test_latency_ms = None
+                entity.last_tested_at = None
 
             entity.updated_at = datetime.now()
             session.flush()
@@ -294,8 +346,23 @@ class LLMProviderService:
         )
 
     @staticmethod
+    def _chat_endpoint(base_url: str) -> str:
+        """把用户填的 Base URL 归一化成 chat 补全地址。
+
+        有人填到版本段（``.../v1``），也有人直接粘完整地址
+        （``.../v1/chat/completions``），两种都要能用，否则「其他模型」一填完整地址就
+        变成 ``.../chat/completions/chat/completions``。
+        """
+        url = (base_url or "").strip().rstrip("/")
+        if not url:
+            return ""
+        if url.endswith("/chat/completions"):
+            return url
+        return f"{url}/chat/completions"
+
+    @staticmethod
     def _probe(base_url: str, api_key: str, model_name: str) -> Dict[str, Any]:
-        url = f"{base_url}/chat/completions"
+        url = LLMProviderService._chat_endpoint(base_url)
         payload = {
             "model": model_name,
             "messages": [{"role": "user", "content": "ping"}],

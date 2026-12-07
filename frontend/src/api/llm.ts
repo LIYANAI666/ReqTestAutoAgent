@@ -7,7 +7,12 @@ export interface ProviderCatalogItem {
   base_url: string
   default_model: string
   status: 'available' | 'planned'
+  /** 自定义/其他模型：Base URL 与模型名由用户自行填写 */
+  is_custom?: boolean
 }
+
+/** 配置状态：以「真实连通性测试结果」为准，不以「有没有填 Key」为准 */
+export type ProviderConfigState = 'incomplete' | 'unverified' | 'verified' | 'failed'
 
 /** 已保存的模型配置（后端不返回明文密钥） */
 export interface ProviderConfig {
@@ -24,6 +29,12 @@ export interface ProviderConfig {
   last_test_message: string | null
   last_test_latency_ms: number | null
   last_tested_at: string | null
+  /** 尚未配置 / 未验证 / 已验证 / 验证失败 */
+  config_state: ProviderConfigState
+  /** 已验证且启用，才会被真正用于 AI 生成 */
+  is_usable: boolean
+  /** 还缺哪些必填项：base_url / model_name / api_key */
+  missing_fields: string[]
   created_at: string | null
   updated_at: string | null
 }

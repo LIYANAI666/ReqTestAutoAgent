@@ -93,30 +93,77 @@ async function saveTaskModels() {
   }
 }
 
+/** 当前选中的提供商是否属于「其他 / 自定义」——需要用户自己填地址与模型名 */
+const isCustomProvider = computed(() => {
+  const preset = catalog.value.find((item) => item.provider === form.provider)
+  return Boolean(preset?.is_custom) || form.provider === 'custom'
+})
+
+const verifiedCount = computed(
+  () => configs.value.filter((item) => item.config_state === 'verified').length
+)
+const unverifiedCount = computed(
+  () => configs.value.filter((item) => item.config_state !== 'verified').length
+)
+
+/**
+ * 状态以「真实连通性测试结果」为准，不以「填没填 Key」为准：
+ * 随便填一串字符也只是 unverified，必须测试通过才算 verified。
+ */
 const statusMeta = computed(() => {
   const config = selectedConfig.value
   if (testing.value) {
-    return { type: 'testing', label: t('models.status.testing'), latency: null, message: '', testedAt: null }
+    return { type: 'testing', label: t('models.state.testing'), latency: null, message: '', testedAt: null }
   }
   if (testResult.value) {
     return {
-      type: testResult.value.status,
-      label: t(`models.status.${testResult.value.status}`),
+      type: testResult.value.status === 'success' ? 'verified' : 'failed',
+      label:
+        testResult.value.status === 'success'
+          ? t('models.state.verified')
+          : t('models.state.failed'),
       latency: testResult.value.latency_ms,
       message: testResult.value.message,
       testedAt: testResult.value.tested_at
     }
   }
-  if (config) {
+  if (!config) {
     return {
-      type: config.last_test_status,
-      label: t(`models.status.${config.last_test_status}`),
-      latency: config.last_test_latency_ms,
-      message: config.last_test_message || '',
+      type: 'incomplete',
+      label: t('models.state.incomplete'),
+      latency: null,
+      message: t('models.state.incompleteHint'),
+      testedAt: null
+    }
+  }
+  const state = config.config_state
+  if (state === 'incomplete') {
+    return {
+      type: 'incomplete',
+      label: t('models.state.incomplete'),
+      latency: null,
+      message: t('models.state.missingFields', {
+        fields: config.missing_fields.map((field) => t(`models.field.${field}`)).join('、')
+      }),
+      testedAt: null
+    }
+  }
+  if (state === 'unverified') {
+    return {
+      type: 'unverified',
+      label: t('models.state.unverified'),
+      latency: null,
+      message: t('models.state.unverifiedHint'),
       testedAt: config.last_tested_at
     }
   }
-  return { type: 'untested', label: t('models.status.untested'), latency: null, message: '', testedAt: null }
+  return {
+    type: state === 'verified' ? 'verified' : 'failed',
+    label: state === 'verified' ? t('models.state.verified') : t('models.state.failed'),
+    latency: config.last_test_latency_ms,
+    message: config.last_test_message || '',
+    testedAt: config.last_tested_at
+  }
 })
 
 function resolveError(error: unknown, fallback: string): string {
@@ -227,6 +274,8 @@ async function save() {
       ElMessage.success(t('models.created'))
       await loadAll()
       selectConfig(response.data.config)
+      // 新建即「未验证」：必须明确告诉用户还没验证过，别让人以为已经配好了
+      ElMessage.warning(t('models.verifyReminder'))
     } else if (selectedId.value) {
       const payload: Partial<ProviderPayload> = {
         name: form.name.trim(),
@@ -243,6 +292,10 @@ async function save() {
       form.apiKey = ''
       await loadAll()
       selectConfig(response.data.config)
+      // 改了地址/模型/密钥后，后端会把测试结论重置为未验证
+      if (response.data.config.config_state !== 'verified') {
+        ElMessage.warning(t('models.verifyReminder'))
+      }
     }
   } catch (error) {
     ElMessage.error(resolveError(error, t('common.error')))
@@ -282,6 +335,9 @@ async function runTest() {
       current.last_test_message = response.data.message
       current.last_test_latency_ms = response.data.latency_ms
       current.last_tested_at = response.data.tested_at
+      // 同步派生状态，避免左栏标签还停在「未验证」
+      current.config_state = response.data.status === 'success' ? 'verified' : 'failed'
+      current.is_usable = response.data.status === 'success' && current.is_enabled
     }
   } catch (error) {
     ElMessage.error(resolveError(error, t('models.testFailed')))
@@ -351,6 +407,9 @@ onMounted(async () => {
       <!-- 左：提供商 + 配置 -->
       <div class="models-side">
         <AppCard :title="t('models.catalog')" flush>
+          <template #extra>
+            <span class="catalog-hint">{{ t('models.catalogHint') }}</span>
+          </template>
           <ul class="provider-list">
             <li v-for="item in catalog" :key="item.provider">
               <button
@@ -363,10 +422,10 @@ onMounted(async () => {
                 <span class="provider__name">{{ item.name }}</span>
                 <el-tag
                   size="small"
-                  :type="item.status === 'planned' ? 'info' : 'success'"
+                  :type="item.status === 'planned' ? 'info' : 'info'"
                   effect="plain"
                 >
-                  {{ item.status === 'planned' ? t('models.planned') : t('models.available') }}
+                  {{ item.status === 'planned' ? t('models.planned') : t('models.configurable') }}
                 </el-tag>
               </button>
             </li>
@@ -378,6 +437,9 @@ onMounted(async () => {
           <template #extra>
             <span class="count-chip">{{ configs.length }}</span>
           </template>
+          <p v-if="configs.length > 0" class="config-summary">
+            {{ t('models.configSummary', { verified: verifiedCount, unverified: unverifiedCount }) }}
+          </p>
           <EmptyState v-if="configs.length === 0" compact :title="t('models.empty')" />
           <ul v-else class="config-list">
             <li v-for="item in configs" :key="item.config_id">
@@ -394,9 +456,9 @@ onMounted(async () => {
                       {{ t('models.default') }}
                     </el-tag>
                   </span>
-                  <span class="config__meta">{{ item.model_name }} · {{ item.key_mask || '-' }}</span>
-                  <span class="config__status" :class="`is-${item.last_test_status}`">
-                    {{ t(`models.status.${item.last_test_status}`) }}
+                  <span class="config__meta">{{ item.model_name || '-' }} · {{ item.key_mask || '-' }}</span>
+                  <span class="config__status" :class="`is-${item.config_state}`">
+                    {{ t(`models.state.${item.config_state}`) }}
                   </span>
                 </span>
               </button>
@@ -433,6 +495,8 @@ onMounted(async () => {
             </el-form-item>
           </div>
 
+          <p v-if="isCustomProvider" class="custom-hint">{{ t('models.otherHint') }}</p>
+
           <el-form-item :label="t('models.baseUrl')" required>
             <el-input v-model="form.baseUrl" placeholder="https://api.example.com/v1" />
           </el-form-item>
@@ -468,7 +532,7 @@ onMounted(async () => {
         <div class="test-panel" :class="`is-${statusMeta.type}`">
           <div class="test-panel__head">
             <span class="test-panel__status">
-              <el-icon v-if="statusMeta.type === 'success'"><CircleCheck /></el-icon>
+              <el-icon v-if="statusMeta.type === 'verified'"><CircleCheck /></el-icon>
               <el-icon v-else-if="statusMeta.type === 'failed'"><CircleClose /></el-icon>
               <el-icon v-else-if="statusMeta.type === 'testing'"><Connection /></el-icon>
               <el-icon v-else><WarningFilled /></el-icon>
@@ -734,12 +798,40 @@ onMounted(async () => {
   color: var(--rt-text-3);
 }
 
-.config__status.is-success {
+.config__status.is-verified {
   color: var(--rt-success);
 }
 
 .config__status.is-failed {
   color: var(--rt-danger);
+}
+
+.config__status.is-unverified,
+.config__status.is-incomplete {
+  color: var(--rt-text-3);
+}
+
+.catalog-hint {
+  font-size: 11px;
+  color: var(--rt-text-3);
+}
+
+.config-summary {
+  margin: 0;
+  padding: 0 14px 6px;
+  font-size: 11.5px;
+  color: var(--rt-text-3);
+}
+
+.custom-hint {
+  margin: -4px 0 14px;
+  padding: 10px 12px;
+  border-radius: var(--rt-radius-sm);
+  border: 1px dashed var(--rt-border-soft);
+  background: var(--rt-surface-muted);
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--rt-text-2);
 }
 
 .count-chip {
@@ -819,7 +911,7 @@ onMounted(async () => {
   background: var(--rt-surface-muted);
 }
 
-.test-panel.is-success {
+.test-panel.is-verified {
   border-color: var(--rt-success-border);
   background: var(--rt-success-soft);
 }
@@ -827,6 +919,12 @@ onMounted(async () => {
 .test-panel.is-failed {
   border-color: var(--rt-danger-border);
   background: var(--rt-danger-soft);
+}
+
+.test-panel.is-unverified,
+.test-panel.is-incomplete {
+  border-color: var(--rt-warning-border, var(--rt-border-soft));
+  background: var(--rt-surface-muted);
 }
 
 .test-panel__head {
