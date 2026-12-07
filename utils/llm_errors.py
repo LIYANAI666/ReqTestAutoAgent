@@ -41,6 +41,16 @@ _AUTH_PATTERNS = (
     "密钥无效",
     "未授权",
 )
+# 压根没有可用配置（本地 .env 与用户配置都为空），区别于「Key 写错」的鉴权失败
+_CONFIG_PATTERNS = (
+    "未配置llm api密钥",
+    "未配置 llm",
+    "未配置模型",
+    "no llm configured",
+    "llm not configured",
+    "api key is not set",
+    "missing api key",
+)
 _RATE_PATTERNS = (
     "rate limit",
     "rate_limit",
@@ -94,6 +104,16 @@ _BY_CODE = {
             "或在「AI 模型管理」中切换为其他可用的模型配置后重试。"
         ),
         action="recharge",
+        retryable=False,
+    ),
+    "llm_not_configured": LLMErrorInfo(
+        code="llm_not_configured",
+        title="尚未配置 AI 模型",
+        hint=(
+            "当前没有可用的模型配置，生成类功能需要先接入模型。请前往「AI 模型管理」"
+            "新增一个模型配置（填写服务商、模型名称与 API Key）并测试连接通过后重试。"
+        ),
+        action="update_config",
         retryable=False,
     ),
     "auth_failed": LLMErrorInfo(
@@ -175,6 +195,9 @@ def classify_llm_error(exc: Any) -> LLMErrorInfo:
     text = str(exc or "").lower()
     status = _status_of(exc)
 
+    # 先判「压根没配」：这类文本里常带 api_key 字样，不能误判成 Key 无效
+    if _contains(text, _CONFIG_PATTERNS):
+        return _BY_CODE["llm_not_configured"]
     # 余额/配额优先于其他判断：402 在多数兼容端点专指余额不足，
     # 而 429 + insufficient_quota 也属同类，不能误判成「限流」。
     if _contains(text, _BALANCE_PATTERNS) or status == 402:

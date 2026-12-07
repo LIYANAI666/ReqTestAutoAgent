@@ -81,3 +81,21 @@ def test_build_error_item_shape():
     assert item["retryable"] is False
     # 原始信息保留，便于排查
     assert "402" in item["reason"]
+
+
+def test_not_configured_is_not_misread_as_auth_failure():
+    """没有可用配置时，文案里带 api_key 也不能判成「Key 无效」。"""
+    exc = ValueError(
+        "未配置LLM API密钥。请设置环境变量OPENAI_API_KEY或在.env文件中配置LLM_API_KEY"
+    )
+    info = classify_llm_error(exc)
+    assert info.code == "llm_not_configured"
+    assert info.action == "update_config"
+    assert info.retryable is False
+    assert "AI 模型管理" in info.hint
+
+
+def test_invalid_key_still_reports_auth_failed():
+    """真的写错 Key 时仍归到鉴权失败，不要被 not_configured 抢走。"""
+    exc = RuntimeError("Error code: 401 - {'error': {'message': 'Invalid API key'}}")
+    assert classify_llm_error(exc).code == "auth_failed"

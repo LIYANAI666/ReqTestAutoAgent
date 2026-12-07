@@ -155,6 +155,11 @@
 | LLM 错误分类 | `utils/llm_errors.py` |
 | LLM 依赖用例探活 | `tests/llm_probe.py` |
 | 访客登录 | `api/routes/auth.py`、`services/auth_service.py`、`frontend/src/views/Login.vue` |
+| 消息中心后端 | `api/routes/notification.py`、`services/notification_service.py`、`data/repositories/notification_repository.py` |
+| 消息中心前端 | `frontend/src/layouts/TopBar.vue`、`views/NotificationsView.vue`、`stores/notification.ts`、`utils/notificationText.ts` |
+| 通知写入点 | `orchestrator/graph/service.py`（start / confirm 终态后） |
+| 演示模式后端 | `api/routes/demo.py`、`services/demo_service.py` |
+| 演示模式前端 | `frontend/src/views/DemoView.vue`、`api/demo.ts`、`router/routes.ts`（`/demo`） |
 | 一键截图（不残留进程） | `scripts/shot_preview.py`（`python scripts/shot_preview.py login dashboard`） |
 | ECS 部署 | `deploy/deploy_ecs_assets.py` |
 | 前端反馈弹窗 | `frontend/src/utils/workflowFeedback.ts` |
