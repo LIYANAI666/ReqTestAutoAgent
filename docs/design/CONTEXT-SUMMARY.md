@@ -189,15 +189,28 @@
 
 - 新增 `views/ProjectDetailView.vue`（路由 `/projects/:projectId`）：左版本列表、右版本资料（文档列表 + 原型缩略图 + 预览/下载/删除）、「生成 AI 需求分析」直达 `/analysis?analysis_id=...`。
 - `AnalysisView`：顶部「分析范围」= 项目 + 版本；「按版本生成分析」；「编辑分析成果」弹窗（摘要 + 测试点增删改）；待同步横幅 + 「同步下游」。
-- `MindMapView`：保存后额外提示传播结果。
+- `MindMapView`：工具栏加「分析范围」项目下拉（分析下拉 label 拼上 `version_name`，避免同名来源文件分不清）；保存后额外提示传播结果。
 - `TestCasesView`：版本筛选、复核状态筛选、标题列「待复核」标记；顺手修了 `loadProjects` 读错字段（`project_list` → `items`）导致项目下拉永远为空、以及固定右列遮住「测试结果」列的布局问题。
 - `TestRunsView`：从项目详情进入时按版本过滤批次。
 
+### 脑图画布空白（踩坑，已修）
+
+`/mindmap` 页面一度整片空白，诊断脚本量到 `.mind-map-editor__canvas` 是 **600 × 2376**：simple-mind-map 的 SVG 在「`height:100%` + 父级自动高度」的组合下会一路撑开，卡片 `overflow` 裁掉后只剩空白。
+
+修法两条：
+
+1. `.canvas-wrap` 给**确定高度** `clamp(460px, calc(100vh - 300px), 720px)`，并给编辑器加 `theme="rt-dark" fit-view`；
+2. 数据加载后延迟 `refitCanvas()`（`rAF` 内 `resize()+fitView()`，再 `setTimeout(180ms)` 补一次 `fitView()`）—— CSS 高度生效前 `fit` 会按旧尺寸算缩放，脑图会缩到左上角；窗口 `resize` 只调 `resize()` 重算尺寸，不动用户当前缩放。
+
+修复后线上实测 `canvas 600×584`、`g.smm-node` 7 个、内容水平垂直居中。
+
 ### 验证
 
-- 后端 **396 passed / 1 skipped**（新增版本 6 条、一致性 7 条、建表 1 条）；前端 **97 passed**，`vue-tsc` 0 错误。
+- 后端 **397 passed / 1 skipped**（新增版本 7 条含 `test_overview_with_existing_analysis_does_not_detach`、一致性 7 条、建表 1 条）；前端 **97 passed**，`vue-tsc` 0 错误。
 - 线上实测：建版本 → 传 md（解析出正文）+ png → 概览计数正确 → 下载 200；分析详情 `testcase_count=3`、`needs_sync=true`；脑图把子功能「连续失败锁定」改名为「连续失败锁定与解锁」后，`impact.renamed[0].cases=1` 且用例 TC-0003 的 `sub_function` 同步变更（随后已还原）。
-- 截图：项目详情、分析范围筛选、编辑弹窗、待同步横幅、用例待复核标记，控制台无 4xx/5xx。
+- 截图：项目详情、分析范围筛选、编辑弹窗、待同步横幅、用例待复核标记、脑图画布，控制台无 4xx/5xx。
+
+**注意**：`/versions/{id}/overview` 曾在有分析记录时 500（`DetachedInstanceError`）—— `session_scope` 退出后 ORM 实例被 expire，序列化必须在会话内完成，已加回归测试兜住。
 
 **未验证**：`POST /analyses/generate` 与 `/sync` 需要真实模型；线上仍未配置 Provider，只能验证到「未配置模型」的报错路径。
 
