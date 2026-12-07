@@ -58,7 +58,7 @@ class GraphWorkflowService:
 
         self._graph.invoke(state, self._config(task_id))
         logger.info(f"[graph] 任务已启动并执行到首个人工节点: {task_id}")
-        return self.get_status(task_id)
+        return self._notify(self.get_status(task_id))
 
     def get_status(self, task_id: str) -> Dict[str, Any]:
         """查询任务状态（不触发执行）"""
@@ -128,7 +128,7 @@ class GraphWorkflowService:
 
         self._graph.invoke(Command(resume=payload), self._config(task_id))
         logger.info(f"[graph] 任务已恢复执行: {task_id}, decision={decision}")
-        return self.get_status(task_id)
+        return self._notify(self.get_status(task_id))
 
     def cancel(self, task_id: str) -> Dict[str, Any]:
         """取消任务（仅标记状态，不删除 checkpoint，便于追溯）"""
@@ -139,6 +139,21 @@ class GraphWorkflowService:
         return self.get_status(task_id)
 
     # ==================== 内部工具 ====================
+
+    def _notify(self, status: Dict[str, Any]) -> Dict[str, Any]:
+        """按最终状态写站内通知，再把状态原样返回。
+
+        通知属于附属能力：任何异常都只记日志，不能改变接口返回或让任务失败。
+        """
+        try:
+            from services.notification_service import get_notification_service
+
+            get_notification_service().notify_task_result(
+                str(status.get("user_id") or ""), status
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(f"[graph] 通知写入跳过: {exc}")
+        return status
 
     @staticmethod
     def _config(task_id: str) -> Dict[str, Any]:

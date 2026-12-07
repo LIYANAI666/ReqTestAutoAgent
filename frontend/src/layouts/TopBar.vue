@@ -4,12 +4,32 @@
  * 视觉：磨砂玻璃吸顶条 —— 半透明 + 重模糊，让画布光晕透上来，
  * 实底会把页面从中间切开，破坏"一整块连续表面"的观感。
  */
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowDown, Bell, Expand, Fold, SwitchButton, User } from '@element-plus/icons-vue'
+import {
+  ArrowDown,
+  Bell,
+  CircleCheck,
+  CircleClose,
+  Expand,
+  Fold,
+  InfoFilled,
+  SwitchButton,
+  User,
+  Warning
+} from '@element-plus/icons-vue'
 import { setLocale, useI18n, type AppLocale } from '@/i18n'
 import { useUserStore } from '@/stores/user'
+import { useNotificationStore } from '@/stores/notification'
+import {
+  formatRelativeTime,
+  notificationBody,
+  notificationRoute,
+  notificationTitle,
+  notificationTone
+} from '@/utils/notificationText'
+import type { AppNotification } from '@/api/notification'
 
 defineProps<{ collapsed: boolean }>()
 const emit = defineEmits<{ toggle: [] }>()
@@ -17,7 +37,53 @@ const emit = defineEmits<{ toggle: [] }>()
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+const notificationStore = useNotificationStore()
 const { t, locale } = useI18n()
+
+/** 下拉面板显隐：跳转时要主动关闭，否则浮层会盖在目标页面上 */
+const notifyVisible = ref(false)
+
+const LEVEL_ICON = {
+  success: CircleCheck,
+  warning: Warning,
+  error: CircleClose,
+  info: InfoFilled
+} as const
+
+function iconOf(level: string) {
+  return LEVEL_ICON[level as keyof typeof LEVEL_ICON] || InfoFilled
+}
+
+onMounted(() => {
+  if (userStore.isLoggedIn) notificationStore.startPolling()
+})
+
+onBeforeUnmount(() => {
+  notificationStore.stopPolling()
+})
+
+/** 点通知：先标记已读，再按后端给的语义动作跳转 */
+async function openNotification(item: AppNotification) {
+  notifyVisible.value = false
+  await notificationStore.markRead(item.id)
+  const target = notificationRoute(item)
+  if (target) router.push(target)
+}
+
+async function handleMarkAllRead() {
+  if (!notificationStore.hasUnread) return
+  const updated = await notificationStore.markAllRead()
+  if (updated > 0) ElMessage.success(t('notify.markedAll'))
+}
+
+async function handleRemoveNotification(item: AppNotification) {
+  await notificationStore.remove(item.id)
+}
+
+function goNotificationCenter() {
+  notifyVisible.value = false
+  router.push('/notifications')
+}
 
 const breadcrumbs = computed(() => {
   const keys = route.meta.breadcrumbKeys
@@ -56,6 +122,8 @@ async function handleUserCommand(command: string) {
       return
     }
     userStore.logout()
+    // 清空通知，避免下一个账号登录时闪出上一个账号的消息
+    notificationStore.reset()
     ElMessage.success(t('top.logoutSuccess'))
     router.push('/login')
   }
@@ -106,14 +174,86 @@ async function handleUserCommand(command: string) {
         </template>
       </el-dropdown>
 
-      <el-popover placement="bottom-end" :width="240" trigger="click">
+      <el-popover
+        v-model:visible="notifyVisible"
+        placement="bottom-end"
+        :width="360"
+        trigger="click"
+        popper-class="rt-notify-popover"
+        @show="notificationStore.refreshPreview()"
+      >
         <template #reference>
-          <button type="button" class="rt-icon-btn" :aria-label="t('top.notifications')">
+          <button
+            type="button"
+            class="rt-icon-btn rt-bell"
+            :aria-label="t('notify.title')"
+            :title="t('notify.title')"
+          >
             <el-icon><Bell /></el-icon>
+            <span v-if="notificationStore.hasUnread" class="rt-bell__badge">
+              {{ notificationStore.badgeText }}
+            </span>
           </button>
         </template>
-        <p class="rt-popover__title">{{ t('top.notifications') }}</p>
-        <p class="rt-popover__text">{{ t('top.notificationsPending') }}</p>
+
+        <div class="rt-notify">
+          <header class="rt-notify__head">
+            <span class="rt-notify__title">{{ t('notify.title') }}</span>
+            <button
+              type="button"
+              class="rt-notify__link"
+              :disabled="!notificationStore.hasUnread"
+              @click="handleMarkAllRead"
+            >
+              {{ t('notify.markAllRead') }}
+            </button>
+          </header>
+
+          <div v-if="!notificationStore.items.length" class="rt-notify__empty">
+            <el-icon><Bell /></el-icon>
+            <p>{{ t('notify.empty') }}</p>
+            <span>{{ t('notify.emptyHint') }}</span>
+          </div>
+
+          <ul v-else class="rt-notify__list">
+            <li
+              v-for="item in notificationStore.items"
+              :key="item.id"
+              class="rt-notify__item"
+              :class="{ 'is-unread': !item.is_read }"
+              @click="openNotification(item)"
+            >
+              <span
+                class="rt-notify__mark"
+                :style="{
+                  color: notificationTone(item.level).color,
+                  background: notificationTone(item.level).bg
+                }"
+              >
+                <el-icon><component :is="iconOf(item.level)" /></el-icon>
+              </span>
+              <div class="rt-notify__content">
+                <p class="rt-notify__item-title">{{ notificationTitle(item) }}</p>
+                <p class="rt-notify__item-text">{{ notificationBody(item) }}</p>
+                <span class="rt-notify__time">{{ formatRelativeTime(item.created_at) }}</span>
+              </div>
+              <button
+                type="button"
+                class="rt-notify__remove"
+                :aria-label="t('notify.delete')"
+                @click.stop="handleRemoveNotification(item)"
+              >
+                ×
+              </button>
+            </li>
+          </ul>
+
+          <footer class="rt-notify__foot">
+            <button type="button" class="rt-notify__link" @click="goNotificationCenter">
+              {{ t('notify.viewAll') }}
+            </button>
+          </footer>
+        </div>
       </el-popover>
 
       <span class="rt-topbar__divider" aria-hidden="true"></span>
@@ -297,18 +437,192 @@ async function handleUserCommand(command: string) {
   color: var(--rt-text-3);
 }
 
-.rt-popover__title {
-  margin: 0 0 6px;
+/* ---- 铃铛与未读徽标 ---- */
+.rt-bell {
+  position: relative;
+}
+
+.rt-bell__badge {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--rt-radius-pill);
+  background: var(--rt-danger);
+  color: #1a0509;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px rgba(7, 11, 20, 0.9);
+}
+
+/* ---- 通知下拉面板 ---- */
+.rt-notify {
+  margin: -4px;
+}
+
+.rt-notify__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--rt-divider);
+}
+
+.rt-notify__title {
   font-size: 13px;
   font-weight: 600;
   color: var(--rt-text);
 }
 
-.rt-popover__text {
-  margin: 0;
+.rt-notify__link {
+  border: none;
+  background: none;
+  padding: 0;
+  font-family: inherit;
   font-size: 12px;
-  line-height: 1.6;
+  color: var(--rt-primary-light);
+  cursor: pointer;
+  transition: color var(--rt-transition);
+}
+
+.rt-notify__link:hover:not(:disabled) {
+  color: var(--rt-accent);
+}
+
+.rt-notify__link:disabled {
+  color: var(--rt-text-3);
+  cursor: not-allowed;
+}
+
+.rt-notify__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 30px 16px;
+  color: var(--rt-text-3);
+}
+
+.rt-notify__empty .el-icon {
+  font-size: 22px;
+  color: var(--rt-text-3);
+  opacity: 0.7;
+}
+
+.rt-notify__empty p {
+  margin: 0;
+  font-size: 13px;
   color: var(--rt-text-2);
+}
+
+.rt-notify__empty span {
+  font-size: 11.5px;
+}
+
+.rt-notify__list {
+  max-height: 340px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+
+.rt-notify__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 10px 10px 12px;
+  cursor: pointer;
+  border-left: 2px solid transparent;
+  transition: background var(--rt-transition), border-color var(--rt-transition);
+}
+
+.rt-notify__item:hover {
+  background: var(--rt-surface-hover);
+}
+
+/* 未读用左侧亮条 + 更亮的标题，不靠加粗堆砌 */
+.rt-notify__item.is-unread {
+  border-left-color: var(--rt-primary-light);
+  background: rgba(59, 130, 246, 0.06);
+}
+
+.rt-notify__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--rt-radius-sm);
+  flex-shrink: 0;
+  font-size: 14px;
+}
+
+.rt-notify__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.rt-notify__item-title {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--rt-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rt-notify__item-text {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--rt-text-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.rt-notify__time {
+  display: block;
+  margin-top: 5px;
+  font-family: var(--rt-font-mono);
+  font-size: 11px;
+  color: var(--rt-text-3);
+}
+
+.rt-notify__remove {
+  border: none;
+  background: none;
+  padding: 0 2px;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--rt-text-3);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--rt-transition), color var(--rt-transition);
+}
+
+.rt-notify__item:hover .rt-notify__remove {
+  opacity: 1;
+}
+
+.rt-notify__remove:hover {
+  color: var(--rt-danger);
+}
+
+.rt-notify__foot {
+  display: flex;
+  justify-content: center;
+  padding: 8px 10px 4px;
+  border-top: 1px solid var(--rt-divider);
 }
 
 @media (max-width: 900px) {

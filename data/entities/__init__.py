@@ -23,6 +23,7 @@ from data.entities.workflow_entity import (
 )
 from data.entities.mindmap_version_entity import MindMapVersionEntity
 from data.entities.llm_provider_entity import LLMProviderConfigEntity, LLMTaskModelEntity
+from data.entities.notification_entity import NotificationEntity
 
 __all__ = [
     "UserEntity",
@@ -45,4 +46,5 @@ __all__ = [
     "MindMapVersionEntity",
     "LLMProviderConfigEntity",
     "LLMTaskModelEntity",
+    "NotificationEntity",
 ]

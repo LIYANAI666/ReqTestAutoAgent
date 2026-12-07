@@ -8,6 +8,7 @@ bind mount），所以「改代码」必须重建镜像才能生效。
     python deploy/deploy_ecs_assets.py                # 前端 + 源码同步（不重建镜像）
     python deploy/deploy_ecs_assets.py --rebuild      # 上面两步 + 重建镜像并重建容器
     python deploy/deploy_ecs_assets.py --frontend-only
+    python deploy/deploy_ecs_assets.py --hot-sync     # 前端 + 源码同步 + 热更新进容器并重启
 
 前置：
     - 项目根 `.ecs_pass`（口令，已在 .gitignore 中），或环境变量 ECS_PASSWORD
@@ -16,7 +17,10 @@ bind mount），所以「改代码」必须重建镜像才能生效。
 注意（踩过的坑）：
     1. 不要用 `docker cp` 热更新代码：`/app/data` 是 bind mount，cp 会穿透写宿主，
        还会把属主改成 root，导致 SQLite 报 readonly，必须 chown 1000:1000 + 重启。
+       —— `--hot-sync` 因此只 cp 非挂载目录（api/services/orchestrator/config/utils/core），
+       data 下的文件走宿主同步（bind mount 天然可见）。
     2. 新代码可能引入新依赖（如 langgraph-checkpoint-sqlite），只有重建镜像能补。
+       本次改动若只加业务代码、不加依赖，可用 `--hot-sync` 省掉 25 分钟构建。
     3. 镜像构建在 2C1.6G 机器上约 25 分钟，脚本用 nohup 后台跑，需自行 tail 日志。
 """
 import argparse
@@ -56,6 +60,11 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--frontend-only", action="store_true")
     ap.add_argument("--rebuild", action="store_true", help="重建镜像并重启容器（约 25 分钟）")
+    ap.add_argument(
+        "--hot-sync",
+        action="store_true",
+        help="把源码热更新进运行中的容器并重启（仅限未新增依赖的改动）",
+    )
     args = ap.parse_args()
 
     ssh = paramiko.SSHClient()
@@ -127,6 +136,31 @@ def main() -> int:
         run(f"tar xzf /tmp/backend_src.tgz -C {REMOTE}", "解包后端源码")
         # data 是 bind mount，解包后统一属主，避免 SQLite readonly
         run("chown -R 1000:1000 " + f"{REMOTE}/data", "修正 data 属主为 appuser")
+
+    # ---------- 热更新进容器 ----------
+    if args.hot_sync:
+        # 只 cp 非 bind mount 的目录；data/ 已随宿主同步，再 cp 会改属主导致 SQLite readonly
+        for folder in ("api", "services", "orchestrator", "config", "utils", "core", "agents"):
+            if (ROOT / folder).exists():
+                run(
+                    f"docker cp {REMOTE}/{folder}/. reqtestagent-api:/app/{folder}/",
+                    f"热更新 {folder}/ 到容器",
+                    timeout=300,
+                )
+        run("docker restart reqtestagent-api", "重启容器加载新代码", timeout=180)
+        time.sleep(15)
+        run(
+            "docker exec reqtestagent-api python -c "
+            '"import data.entities; from data.database import get_database; '
+            'get_database().create_all()"',
+            "幂等补建缺失数据表（只建缺的，不动已有数据）",
+            timeout=180,
+        )
+        run(
+            'docker ps --filter name=reqtestagent-api --format "{{.Status}}"; '
+            "curl -s -m 10 -o /dev/null -w \"health=%{http_code}\\n\" http://127.0.0.1:8000/health",
+            "容器状态与健康检查",
+        )
 
     # ---------- nginx ----------
     run("nginx -t 2>&1 | tail -1 && nginx -s reload && echo RELOADED", "重载 nginx")

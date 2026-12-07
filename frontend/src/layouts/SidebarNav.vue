@@ -26,7 +26,6 @@ import {
 } from '@element-plus/icons-vue'
 import { useI18n } from '@/i18n'
 import { useUserStore } from '@/stores/user'
-import { openDemoNotice } from '@/composables/demoMode'
 
 defineProps<{ collapsed: boolean }>()
 
@@ -165,7 +164,7 @@ async function handleCommand(command: string) {
     </nav>
 
     <div class="rt-sidebar__footer">
-      <button v-if="!collapsed" type="button" class="rt-demo-card" @click="openDemoNotice">
+      <button v-if="!collapsed" type="button" class="rt-demo-card" @click="router.push('/demo')">
         <span class="rt-demo-card__title">{{ t('nav.demoTitle') }}</span>
         <span class="rt-demo-card__desc">{{ t('nav.demoDesc') }}</span>
         <span class="rt-demo-card__action">{{ t('nav.demoAction') }} →</span>

@@ -112,8 +112,8 @@
  * - 脑图数据来自后端 interrupt 载荷，编辑结果回传 map_data；
  * - confirm 之后图会继续执行，需要轮询状态直到终态。
  */
-import { computed, onBeforeUnmount, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useI18n } from '@/i18n'
 import MindMapEditor from '@/components/mind-map/MindMapEditor.vue'
@@ -130,6 +130,7 @@ import {
 import { showQualityWarning, showTaskFailure } from '@/utils/workflowFeedback'
 
 const router = useRouter()
+const route = useRoute()
 const { t } = useI18n()
 
 const requirementText = ref('')
@@ -314,6 +315,41 @@ function goCases() {
 }
 
 onBeforeUnmount(stopPolling)
+
+/**
+ * 从通知点进来时带 ?task=GR-xxx：恢复该任务而不是停在空白页。
+ * 未在审核中断点的任务（已完成/失败）也照实展示状态，避免用户以为任务丢了。
+ */
+onMounted(async () => {
+  // 从演示模式点「用这段需求跑一遍」进来：把预置需求带进输入框，用户配置模型后即可直接跑
+  if (String(route.query.from || '') === 'demo') {
+    try {
+      const preset = sessionStorage.getItem('rt_demo_requirement')
+      if (preset) {
+        requirementText.value = preset
+        sessionStorage.removeItem('rt_demo_requirement')
+      }
+    } catch {
+      /* storage 不可用时保持空白，不影响后续手动输入 */
+    }
+  }
+
+  const queryTask = String(route.query.task || '').trim()
+  if (!queryTask) return
+  try {
+    const data = await getGraphWorkflow(queryTask)
+    applyStatus(data)
+    if (data.status === 'completed') {
+      ElMessage.success(t('workflow.msg.completed'))
+    } else if (data.status === 'failed') {
+      await showTaskFailure(data, t('workflow.msg.generateFailed'))
+    } else if (data.status === 'running') {
+      startPolling()
+    }
+  } catch (error: any) {
+    ElMessage.error(error?.response?.data?.detail || t('workflow.msg.loadFailed'))
+  }
+})
 </script>
 
 <style scoped>

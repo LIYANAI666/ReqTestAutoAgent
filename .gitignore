@@ -130,3 +130,6 @@ docs/test_verification_report_*.md
 
 # 部署口令（本地临时，禁止提交）
 .ecs_pass
+
+# 本地临时脚本与截图（一次性验证产物，不入库）
+temp/

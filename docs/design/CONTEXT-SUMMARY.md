@@ -15,10 +15,10 @@
 
 ## 二、测试基线（最新）
 
-- **后端 359 passed / 1 skipped**（skip = `test_start_graph_workflow_with_text`，由 `tests/llm_probe.py` 真实探活判定；DeepSeek 余额 `-0.09` 不可用，充值后自动转为执行并通过）
-- **前端 63 passed**，`vue-tsc` 0 错误，`npm run build` 成功
+- **后端 376 passed / 1 skipped**（skip = `test_start_graph_workflow_with_text`，由 `tests/llm_probe.py` 真实探活判定；DeepSeek 余额 `-0.09` 不可用，充值后自动转为执行并通过）
+- **前端 86 passed**，`vue-tsc` 0 错误，`npm run build` 成功
 - 文档漂移检查通过；`docs/_baseline.json` 已重生成
-- 关键测试：`tests/unit/test_logic_conflicts.py`(17)、`test_logic_critic.py`(10)、`test_llm_errors.py`(10)、`test_llm_probe.py`(6)、`tests/api/test_auth_guest.py`(4)、`frontend/src/__tests__/workflow-feedback.spec.ts`(7)
+- 关键测试：`tests/unit/test_logic_conflicts.py`(17)、`test_logic_critic.py`(10)、`test_llm_errors.py`(10)、`test_llm_probe.py`(6)、`tests/api/test_auth_guest.py`(4)、`tests/api/test_notifications.py`(12)、`tests/api/test_demo.py`(5)、`frontend/src/__tests__/workflow-feedback.spec.ts`(7)、`notification-store.spec.ts`(9)、`notification-text.spec.ts`(14)
 
 ## 三、已完成变更（本轮核心：第四通道 synonym）
 
@@ -85,6 +85,36 @@
 - 问题：`LLM_AVAILABLE = bool(settings.LLM_API_KEY)` 只看 key 是否存在，余额耗尽（402）时用例照跑并失败，把计费问题伪装成代码缺陷
 - 修复：新增 `tests/llm_probe.py`（复用 `LLMProviderService._probe`，`max_tokens=1`，进程内缓存），`test_start_graph_workflow_with_text` 改为运行时 `pytest.skip(reason)`；新增 `tests/unit/test_llm_probe.py` 6 条
 - 结果：全量回归不再需要 `--deselect`，稳定 359 passed / 1 skipped
+
+## 七之六、消息中心（通知）
+
+**后端**
+
+- 实体 `data/entities/notification_entity.py`：`id / user_id / category / level / title / body / link / is_read / created_at`，`data/repositories/notification_repository.py` 封装查询与批量更新
+- 服务 `services/notification_service.py`：`create`、`list`（按 user 过滤 + 分页）、`unread_count`、`mark_read`、`mark_all_read`、`delete`、`clear_read`
+- 路由 `api/routes/notification.py`，前缀 `/api/v1/notifications`：`GET /`、`GET /unread-count`、`POST /{id}/read`、`POST /read-all`、`DELETE /{id}`、`DELETE /read`；`api/main.py` 注册
+- 触发点 `orchestrator/graph/service.py`：`start` / `confirm` 落终态后写通知——成功（含 saved/skipped 计数）、失败（带结构化错误码与摘要）、待人工审核；写通知异常 `try/except` 包裹，绝不影响主流程
+
+**前端**
+
+- `api/notification.ts`、`stores/notification.ts`（轮询未读数，间隔可配，页面隐藏时暂停）、`utils/notificationText.ts`（标题/正文/语气/相对时间，未知 category 有兜底文案）
+- `layouts/TopBar.vue`：铃铛徽标 + `el-popover` 下拉（`popper-class="rt-notify-popover"`，`@show` 时刷新），点击条目**先关浮层再跳转**
+- `views/NotificationsView.vue`：全部 / 未读 tab、全部已读、清空已读、点击跳转；`router/routes.ts` 新增 `/notifications`
+- `views/MindMapReview.vue`：支持 `?task=<id>` 深链恢复，通知里的 link 可直接落到具体任务
+
+**测试**：`tests/api/test_notifications.py`（12）、`notification-store.spec.ts`（9）、`notification-text.spec.ts`（14）
+
+## 七之七、演示模式（Demo）
+
+**目标**：把首页原本的占位卡片变成可点的完整演示链路，未登录/未配 LLM 也能看到产品形态。
+
+- 后端 `services/demo_service.py`：预置购物车需求、测试点脑图、规则条款、风险、用例；`analysis.counts` **由树结构推导**（不写死），保证与真实流程口径一致
+- 路由 `api/routes/demo.py`：`GET /api/v1/demo/dataset`（需登录），`api/main.py` 注册；测试 `tests/api/test_demo.py`（5）
+- 前端 `api/demo.ts`、`views/DemoView.vue`：阶段轨 01 需求解析 → 02 测试点脑图 → 03 测试用例；`router/routes.ts` 新增 `/demo`
+- 入口：`SidebarNav.vue` 与 `DashboardView.vue` 的演示卡片均改为 `router.push('/demo')`；删除旧的 `composables/demoMode.ts`
+- i18n：新增 `demo.*`、`dashboard.demoHint`、`models.demoNote`，删除 `dashboard.demoDesc` / `dashboard.demoPending`
+- `MindMapEditor.vue`：注册 `MindMap.defineTheme(DARK_THEME, …)` 深色主题（原白底与深空风格冲突），首次渲染后 `view.fit()` 解决字太小与右侧裁切；类型断言用 `as unknown as` 收窄
+- 布局坑：脑图阶段要占整行，`.demo-grid--wide` 被基础两栏规则覆盖 → 提升特异性为 `.demo-grid.demo-grid--wide`
 
 ## 八、线上部署（2026-12-04 已完成）
 

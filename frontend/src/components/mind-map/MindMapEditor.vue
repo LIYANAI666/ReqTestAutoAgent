@@ -29,9 +29,66 @@ import { useI18n } from '@/i18n'
 // 节点拖拽（含跨父节点移动）由 Drag 插件提供，需在创建实例前注册一次
 MindMap.usePlugin(Drag)
 
+/**
+ * 深色主题：simple-mind-map 内置只有 default（浅色画布），
+ * 在深空控制台里会变成一块刺眼的白板，这里按设计令牌注册一套暗色主题。
+ */
+const DARK_THEME = 'rt-dark'
+let darkThemeRegistered = false
+function ensureDarkTheme() {
+  if (darkThemeRegistered) return
+  darkThemeRegistered = true
+  // 库的 d.ts 未声明 defineTheme / view，这里按运行时 API 收窄类型
+  const ThemeableMindMap = MindMap as unknown as {
+    defineTheme: (name: string, config: Record<string, unknown>) => void
+  }
+  ThemeableMindMap.defineTheme(DARK_THEME, {
+    backgroundColor: 'transparent',
+    lineColor: 'rgba(120, 170, 255, 0.34)',
+    lineWidth: 1,
+    root: {
+      shape: 'rectangle',
+      fillColor: 'rgba(34, 211, 238, 0.16)',
+      color: '#EAF1FF',
+      borderColor: 'rgba(34, 211, 238, 0.55)',
+      borderWidth: 1,
+      borderRadius: 6,
+      fontSize: 16,
+      fontWeight: 'bold'
+    },
+    second: {
+      shape: 'rectangle',
+      fillColor: 'rgba(13, 21, 35, 0.94)',
+      color: '#EAF1FF',
+      borderColor: 'rgba(120, 170, 255, 0.4)',
+      borderWidth: 1,
+      borderRadius: 6,
+      fontSize: 14
+    },
+    node: {
+      shape: 'rectangle',
+      fillColor: 'rgba(13, 21, 35, 0.94)',
+      color: '#A9BAD3',
+      borderColor: 'rgba(120, 170, 255, 0.22)',
+      borderWidth: 1,
+      borderRadius: 6,
+      fontSize: 13
+    },
+    generalization: {
+      fillColor: 'rgba(13, 21, 35, 0.94)',
+      color: '#A9BAD3',
+      borderColor: 'rgba(120, 170, 255, 0.22)'
+    }
+  })
+}
+
 const props = defineProps<{
   initialData: BusinessNode | null
   readonly?: boolean
+  /** 画布主题：default（浅色）| rt-dark（深空控制台） */
+  theme?: 'default' | 'rt-dark'
+  /** 首次渲染后自动缩放到适合画布（只读展示场景用） */
+  fitView?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -79,8 +136,14 @@ function onViewDataChange(view: unknown) {
 let firstRenderDone = false
 let pendingBusiness: BusinessNode | null = null
 let pendingRender: RenderNode | null = null
+// 渲染完成后需要把整棵树缩放到画布内（宽树在窄容器里会被裁掉）
+let pendingFit = Boolean(props.fitView)
 
 function onRenderEnd() {
+  if (pendingFit) {
+    pendingFit = false
+    ;(mindMap as unknown as { view?: { fit: () => void } } | null)?.view?.fit()
+  }
   if (firstRenderDone) return
   firstRenderDone = true
   if (pendingBusiness) {
@@ -103,11 +166,14 @@ onMounted(() => {
     ? businessToRender(props.initialData)
     : DEFAULT_ROOT
 
+  const theme = props.theme === 'rt-dark' ? DARK_THEME : 'default'
+  if (theme === DARK_THEME) ensureDarkTheme()
+
   mindMap = new MindMap({
     el: containerRef.value,
     data: renderData,
     layout: 'logicalStructure',
-    theme: 'default',
+    theme,
     readonly: Boolean(props.readonly)
   })
 
@@ -150,6 +216,7 @@ watch(
       return
     }
     mindMap.setData(businessToRender(next))
+    if (props.fitView) pendingFit = true
     syncLastEmitted()
   }
 )

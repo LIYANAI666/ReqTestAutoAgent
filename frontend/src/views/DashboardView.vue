@@ -26,7 +26,6 @@ import { projectApi, type ProjectInfo } from '@/api/project'
 import { testcaseApi } from '@/api/testcase'
 import { getHealth, type HealthResponse } from '@/api/system'
 import { llmApi, type ProviderConfig } from '@/api/llm'
-import { openDemoNotice } from '@/composables/demoMode'
 import { formatDateTime } from '@/utils/format'
 import { useUserStore } from '@/stores/user'
 import { t } from '@/i18n'
@@ -140,7 +139,7 @@ onMounted(loadData)
             <el-icon class="mr-6"><DocumentAdd /></el-icon>
             {{ t('dashboard.createProject') }}
           </el-button>
-          <el-button size="large" @click="openDemoNotice">
+          <el-button size="large" @click="router.push('/demo')">
             <el-icon class="mr-6"><SparkIcon /></el-icon>
             {{ t('dashboard.demoEntry') }}
           </el-button>
@@ -240,9 +239,9 @@ onMounted(loadData)
         <div class="demo-strip">
           <div>
             <p class="demo-strip__title">{{ t('dashboard.demoTitle') }}</p>
-            <p class="demo-strip__desc">{{ t('dashboard.demoPending') }}</p>
+            <p class="demo-strip__desc">{{ t('dashboard.demoHint') }}</p>
           </div>
-          <el-button size="small" plain type="primary" @click="openDemoNotice">
+          <el-button size="small" plain type="primary" @click="router.push('/demo')">
             {{ t('nav.demoAction') }}
           </el-button>
         </div>
