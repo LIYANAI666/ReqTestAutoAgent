@@ -125,7 +125,9 @@
 1. **「创建项目」退回上一步**：确认页 `v-else` 分支里配置表单已卸载，`formRef.value?.validate()` 拿到 `undefined` → `!valid` 成立 → `step = 1`。改为配置页「下一步」调 `goConfirm()` 先校验，确认页只判 `form.name` 与文件数。
 2. **未配置模型时无提示**：改为进入页面即探测，未就绪时顶部横幅提示，点「创建项目」再拦一次并弹「去模型管理」。
 
-**判定口径**（`frontend/src/utils/llmReady.ts`）：用户配置里存在「启用 + 有密钥」的项 → 就绪；否则看 `/health` 的 `llm === 'healthy'`（`.env` 全局密钥这条回退路径）；两个探测都失败时**不阻断**，交给真实调用报错。
+**判定口径**（`frontend/src/utils/llmReady.ts`）：用户配置里存在「**已验证 + 启用**」的项 → 就绪；否则看 `/health` 的 `llm === 'healthy'`（`.env` 全局密钥这条回退路径）；两个探测都失败时**不阻断**，交给真实调用报错。
+
+> 2026-12-07 修正：口径原本是「启用 + 有密钥」，于是随手填一串字符就被当成已配置，用户走到生成才收到 401。详见「七之十一」。
 
 **状态保留**（`frontend/src/stores/projectWizard.ts`）：向导的 step / files / form 放到模块级，去配置模型再回来文件不丢；`preserveOnNextMount` 控制「下次进入是否恢复」，`skipLeaveGuard` 让这次离开不弹「放弃创建」。
 
@@ -213,6 +215,45 @@
 **注意**：`/versions/{id}/overview` 曾在有分析记录时 500（`DetachedInstanceError`）—— `session_scope` 退出后 ORM 实例被 expire，序列化必须在会话内完成，已加回归测试兜住。
 
 **未验证**：`POST /analyses/generate` 与 `/sync` 需要真实模型；线上仍未配置 Provider，只能验证到「未配置模型」的报错路径。
+
+## 七之十一、模型配置状态与自定义模型接入（2026-12-07）
+
+**问题**：只要填了 API Key 就算「已配置」，随手填一串字符也亮绿灯；模型目录只有固定几个厂商，接不了没预设的服务。
+
+### 状态机（`data/entities/llm_provider_entity.py`）
+
+| `config_state` | 条件 | UI 文案 |
+|---|---|---|
+| `incomplete` | 缺 `base_url` / `model_name` / `api_key` 任一 | 尚未配置（并列出还缺哪几项） |
+| `unverified` | 字段齐全，但从未测试或改动过参数 | 未验证 |
+| `verified` | 最近一次测试 `success` | 已验证 |
+| `failed` | 最近一次测试失败 | 验证失败 |
+
+- `is_usable = verified && is_enabled`，只有它为真才算「能用」。
+- `to_dict()` 额外输出 `config_state` / `is_usable` / `missing_fields`。
+- **改 `base_url` / `model_name` / `api_key` 会把 `last_test_status` 重置为 `untested`**：换了 Key 还挂着「连接成功」就是假绿灯；只改备注名不影响结论。
+
+### 运行时（`services/llm_config_resolver.py`）
+
+`last_test_status == 'failed'` 的默认配置不再参与解析（否则每次生成都带同一个坏 Key 撞同一个错），`untested` 仍放行，不强制先点测试。
+
+### 目录与探测（`services/llm_provider_service.py`）
+
+- 新增预设：DeepSeek、Kimi（月之暗面）、智谱 GLM、硅基流动、OpenRouter。
+- `custom` 改名「其他模型（自定义 / OpenAI 兼容）」并带 `is_custom: true`，前端选中时展示填写指引。
+- 运行时统一走 OpenAI 兼容 `/chat/completions`，所以**只收录兼容接口**；原生协议（如 Anthropic Messages）需用户走其兼容网关，已在提示文案里写明。
+- `_chat_endpoint()` 归一化：Base URL 填到版本段或直接粘完整 `/chat/completions` 都能用。
+
+### 前端
+
+- `ProviderView`：目录标签「可用」→「**可配置**」（并标注「可配置 ≠ 已可用」）；我的配置显示「已验证 X · 未验证 Y」；保存后提示「请点测试连接」。
+- `DashboardView`：原来那一格「已配置」拆成「已验证 / 未验证」，无验证通过配置时 LLM 服务显示「尚未配置」并给出原因。
+- `utils/llmReady.ts`：入口门禁从「有 Key」改为「已验证」，未验证不再放行（否则用户会走进必然失败的流程）。
+
+### 验证
+
+- 后端 **407 passed / 1 skipped**（+10：目录含其他模型、四态推导、换 Key 重置、改名不重置、resolver 跳过 failed 等）；前端 **100 passed**（+3）、`vue-tsc` 0 错误。
+- 线上实测：假 Key 保存 → `unverified` / `is_usable:false`；测试 → `failed`；再换 Key → 回到 `unverified`；仪表盘「尚未配置 · 0 已验证 / 1 未验证」；新建项目页同步显示「尚未配置 AI 模型」。
 
 ## 八、线上部署（2026-12-04 已完成）
 
