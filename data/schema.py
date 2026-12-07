@@ -8,9 +8,11 @@ import os
 import time
 from contextlib import contextmanager
 from pathlib import Path
+from typing import List, Optional
 
 from alembic import command
 from alembic.config import Config
+from loguru import logger
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ALEMBIC_INI = PROJECT_ROOT / "alembic.ini"
@@ -87,4 +89,75 @@ def upgrade_database(url: str) -> None:
     # env.py 会优先读取该属性，避免误用 alembic.ini 里的默认地址
     config.attributes["db_url"] = url
     with _migration_lock(url):
-        command.upgrade(config, "head")
+        try:
+            command.upgrade(config, "head")
+        except Exception as exc:  # noqa: BLE001
+            # 老库常见形态：表是 create_all 建的、alembic_version 却是空的，
+            # 于是每次启动都从初始迁移重放并撞「table already exists」。
+            # 迁移失败不该让站点起不来，退化为「按 ORM 补齐缺失列」继续服务。
+            logger.error(f"数据库迁移失败，改为按 ORM 对齐表结构：{exc}")
+        applied = sync_missing_columns(url)
+        if applied:
+            logger.warning(f"检测到库结构落后于 ORM，已补齐 {len(applied)} 列：{', '.join(applied)}")
+
+
+def _add_column_sql(engine, table_name: str, column) -> Optional[str]:
+    """生成 SQLite/PostgreSQL 通用的 ADD COLUMN 语句；无法安全添加时返回 None。"""
+    type_sql = column.type.compile(dialect=engine.dialect)
+    sql = f'ALTER TABLE "{table_name}" ADD COLUMN "{column.name}" {type_sql}'
+    if column.nullable:
+        return sql
+
+    literal = None
+    default = column.default
+    if default is not None and not getattr(default, "is_callable", False):
+        value = default.arg
+        if isinstance(value, bool):
+            literal = "1" if value else "0"
+        elif isinstance(value, (int, float)):
+            literal = str(value)
+        elif isinstance(value, str):
+            literal = "'" + value.replace("'", "''") + "'"
+
+    if literal is None:
+        return None
+    return f"{sql} NOT NULL DEFAULT {literal}"
+
+
+def sync_missing_columns(url: str) -> List[str]:
+    """给「表已存在但结构落后」的库补上 ORM 里新增的列，只加不删不改。
+
+    背景：早期版本用 ``Base.metadata.create_all()`` 建库，后来 ORM 加了列却没配套
+    迁移（或迁移被 ``alembic stamp`` 过），于是 ``alembic current`` 显示 head、
+    实际查询却报 ``no such column``。``create_all`` 不会改已有表，所以这里做一次
+    结构对齐：按 ORM 元数据逐表比对，缺哪列补哪列，幂等。
+    """
+    from sqlalchemy import create_engine, inspect, text
+
+    import data.entities  # noqa: F401  确保所有实体已注册到 Base.metadata
+    from data.database import Base
+
+    engine = create_engine(url)
+    applied: List[str] = []
+    try:
+        inspector = inspect(engine)
+        existing_tables = set(inspector.get_table_names())
+        with engine.begin() as conn:
+            for table in Base.metadata.sorted_tables:
+                if table.name not in existing_tables:
+                    continue
+                present = {col["name"] for col in inspector.get_columns(table.name)}
+                for column in table.columns:
+                    if column.name in present:
+                        continue
+                    ddl = _add_column_sql(engine, table.name, column)
+                    if not ddl:
+                        logger.warning(
+                            f"跳过非空且无默认值的列 {table.name}.{column.name}，请补一条迁移"
+                        )
+                        continue
+                    conn.execute(text(ddl))
+                    applied.append(f"{table.name}.{column.name}")
+    finally:
+        engine.dispose()
+    return applied

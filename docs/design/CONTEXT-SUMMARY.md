@@ -129,6 +129,25 @@
 
 **状态保留**（`frontend/src/stores/projectWizard.ts`）：向导的 step / files / form 放到模块级，去配置模型再回来文件不丢；`preserveOnNextMount` 控制「下次进入是否恢复」，`skipLeaveGuard` 让这次离开不弹「放弃创建」。
 
+## 七之九、库结构漂移导致 500（no such column）
+
+**现象**：`/analysis` 页左侧「分析记录」报 `Request failed with status code 500`；后端日志 `sqlalchemy.exc.OperationalError: no such column: workflow_analyses.project_id`。
+
+**根因链**（三层，缺一不可）
+
+1. 线上库是早期 `create_all()` 建的，后来 ORM 陆续加列（`project_id`、`requirement_id`、`test_cases.case_no` 等 22 列），但**没有对应迁移**；
+2. `create_all()` 只建缺失的表，**不会给已有表加列**，所以每次「建表成功」都是假象；
+3. 线上 `alembic_version` 是**空表**，每次启动都从初始迁移 `9364fac4f4c8` 重放 → 撞 `table suite_case_relations already exists` → `api/main.py` 的启动 `try/except` 把异常吞成一行 `应用启动失败`，站点照常起来但结构永远不更新。
+
+**修复**
+
+- `data/schema.py` 新增 `sync_missing_columns(url)`：按 ORM 元数据逐表比对，`ALTER TABLE ADD COLUMN` 补齐缺失列，只加不删不改、幂等；`upgrade_database()` 里**迁移失败也继续执行对齐**（记 ERROR 后降级），避免再出现「静默带病启动」。
+- 非空且无默认值的列不硬加，打 warning 提示补迁移。
+- `scripts/ensure_schema.py` 提供手动入口：`python scripts/ensure_schema.py [db_url]`。
+- 线上处置：补列后 `alembic stamp head`（业务表当时全为空，只有 1 个 guest 用户，无数据风险），之后启动日志干净、`alembic current = p9_user_task_models (head)`。
+
+**验证**：`/workflow/analyses`、`/projects`、`/testcases/library`、`/testcases/stats`、`/notifications/unread-count`、`/llm/providers`、`/demo/dataset` 全部 200；`/analysis`、`/testcases`、`/projects` 页面无「加载失败」。
+
 ## 八、线上部署（2026-12-04 已完成）
 
 **结论**：`http://223.4.179.237:8080` 已更新为最新构建（`index-BVxLCyK4.js`），访客登录端到端可用。
