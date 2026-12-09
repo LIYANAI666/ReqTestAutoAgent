@@ -15,7 +15,7 @@
 
 ## 二、测试基线（最新）
 
-- 后端 **411 passed / 1 skipped**：`.venv310\Scripts\python.exe -m pytest tests -q`
+- 后端 **435 passed / 1 skipped**：`.venv310\Scripts\python.exe -m pytest tests -q`
 - 前端 **100 passed**、`vue-tsc` 0 错误、`vite build` 成功
 - skip 项 = `test_start_graph_workflow_with_text`，由 `tests/llm_probe.py` 真实探活决定（DeepSeek 余额为负 → 自动 skip，充值后自动转执行）
 
@@ -31,7 +31,7 @@
 | 消息中心 | `data/entities/notification_entity.py` + `services/notification_service.py` + `api/routes/notification.py`；写入点在 `orchestrator/graph/service.py` start/confirm 终态（try/except 包裹，不影响主流程）；前端 `TopBar` 铃铛 + `NotificationsView.vue` |
 | 演示模式 | `services/demo_service.py`（`analysis.counts` 由树结构推导）+ `api/routes/demo.py`；前端 `/demo` 阶段轨 01→02→03 |
 | 新建项目模型门禁 | `frontend/src/utils/llmReady.ts`；向导状态存 `stores/projectWizard.ts`（去配模型再回来文件不丢） |
-| 访客沙箱重置 | `services/guest_sandbox_service.reset_guest_sandbox()`，`login_as_guest` 签发 token 后调用；开关 `GUEST_RESET_ON_LOGIN`（默认开）。按「子→父」清 14 张业务表 + 删 `uploads/{project_id}`；**不删账号、不删 `login_logs`** |
+| 访客沙箱重置 | `services/guest_sandbox_service.reset_guest_sandbox()`，`login_as_guest` 签发 token 后调用；开关 `GUEST_RESET_ON_LOGIN`（默认开）。按「子→父」清 15 张业务表（含 `automation_cases`） + 删 `uploads/{project_id}`；**不删账号、不删 `login_logs`** |
 
 ## 四、项目版本（迭代）与跨板块一致性（2026-12-07）
 
@@ -89,6 +89,35 @@
 - 运行时统一走 OpenAI 兼容 `/chat/completions`，**原生协议（Anthropic Messages 等）不支持**，需用户走兼容网关。`_chat_endpoint()` 归一化，粘完整地址不会重复拼接。
 - 前端：目录标签「可配置」（≠ 已可用）；仪表盘拆「已验证 / 未验证」；`llmReady.ts` 门禁改为「已验证」。
 
+## 五之二、自动化用例筛选与转化（2026-12-09）
+
+**目标**：不是「生成脚本」，而是从功能用例里挑出**稳定、重复、高频**的那部分，转成可维护的自动化用例。
+
+**评分**（`services/automation_service.py::assess_case`，100 分，纯确定性）
+
+| 维度 | 满分 | 加减分要点 |
+|---|---|---|
+| 稳定性 | 35 | 扣：待复核 -15、主观判定 -10、外部依赖（短信/支付/第三方）-12、人工介入 -10、时间依赖 -8、步骤 >12/-5 >20/-10、迭代 >3 版 -5 |
+| 重复性 | 30 | 用例类型（功能/回归 15、接口 14、E2E 13、UI 8）、步骤 2-8 步 +8、带测试数据 +7、前置 ≤3 条 +5（有封顶） |
+| 频次 | 20 | P0 +10 / P1 +7 / P2 +3；历史执行 ≥3 次 +10、1-2 次 +5 |
+| 断言 | 15 | 整体预期 ≥8 字 +8；步骤自带预期的比例 ×7 |
+
+分级 `high>=75 / medium>=55 / low>=35 / unsuitable`；硬阻塞（无步骤且无预期、已废弃）直接 unsuitable。
+`reasons` 每条带分值，**理由之和恒等于总分**（有封顶时差额回填基础分，否则前端加不出总分）。
+
+**转化**：中文步骤 → `navigate/click/input/select/upload/drag/scroll/reload/wait/assert/custom`，拆出目标元素、输入值、断言。
+引号解析两条规则：`在「用户名输入框」输入 abc` → target=用户名输入框/value=abc；`在搜索框输入「张三」` → target=搜索框/value=张三。
+
+**存储** `automation_cases`：`auto_id`(AT-0001) / `source_test_id` / `source_hash` / `source_case_version` / `steps` / `variables` / `assertions` / `needs_locator` / `status(draft｜ready｜disabled)` / `needs_update`。
+
+- 定位器只能人工补；`needs_locator > 0` 时**拒绝**标 `ready`（400），全部补齐自动转 ready。
+- 漂移：`source_hash` 变了即标 `needs_update`；`sync` 重算步骤，按 **（source_step, 动作）** 回填已填定位器 —— 新增步骤会占位，但旧定位器一个不丢。
+
+**接口** `/api/v1/automation`：`candidates`(只读) / `summary` / `convert` / `check-drift` / 列表 / `{id}` / `{id}/sync`。
+**不要**挂 `/testcases/automation`（见踩坑 11）。
+
+**前端**：用例页「自动化」列 + 「自动化适配」筛选 + 勾选批量转化 + 详情抽屉展示四维与逐条理由；新页 `/automation` 补定位器、状态流转、漂移同步。
+
 ## 六、踩坑清单（按复用价值排序）
 
 | # | 坑 | 修法 |
@@ -103,6 +132,8 @@
 | 8 | **同名来源文件分不清**：分析下拉只显示文件名 | 后端 `list_analyses` 返回 `version_name`，label 拼上版本名 |
 | 9 | **i18n 重复键 `cases.version`** → `TS1117` 构建失败 | 追加 key 前先 grep |
 | 10 | **`vite build` 直接写 `dist` 在沙箱被删保护拦** | `--outDir dist.next` 再 `mv` 交换；`mv` 偶发 `Permission denied` 重试一次即过 |
+| 11 | **路由被既有 int 路径参数吞掉**：`GET /testcases/automation` 命中 `GET /testcases/{case_id}(int)` → 422 `input should be a valid integer` | 新模块用独立前缀 `/api/v1/automation`；新增子路由前先 grep 同前缀下有没有 `{xxx_id}` |
+| 12 | **步骤被 `str()` 掉**：用例库批量导入 `[str(s) for s in steps]`，`{"action": ...}` 变成 `"{'action': ...}"`，解析出目标 `step_number` | `normalize_steps` 先 `ast.literal_eval` 还原 dict 再解析；新增解析器必须同时吃「dict / 纯字符串 / str 过的 dict」三种形态 |
 
 ## 七、线上部署（`http://223.4.179.237:8080`）
 
@@ -120,7 +151,8 @@
 
 1. **线上无任何 LLM Provider**（本次已如实反映为「尚未配置」）。生成类（`/analyses/generate`、`/sync`）只能验证到「未配置模型」报错路径；要在「AI 模型管理」配好并点**测试连接**转「已验证」才能端到端。
 2. **DeepSeek 余额 `-0.09 CNY`**，critic 全量冒烟欠着：`.venv310\Scripts\python.exe scripts\smoke_real.py --logic-critic`
-3. 小观感：用例库 9 列在 890px 容器里放不下，「测试结果」需横向滚动（不遮挡，可滚）。
+3. 小观感：用例库 10 列在 890px 容器里放不下，「测试结果」需横向滚动（不遮挡，可滚）。新增「自动化」列后更明显，可考虑列显隐开关。
+4. **自动化用例不等于可执行脚本**：只产出结构化动作/定位器/断言。定位器需人工补（`needs_locator` 如实计数），补齐后才能标 ready；导出脚本 / 直接对接 Playwright 尚未实现。
 
 ## 九、关键路径速查
 
@@ -135,6 +167,8 @@
 | LLM 探活 | `tests/llm_probe.py` |
 | 前端入口门禁 | `frontend/src/utils/llmReady.ts` |
 | 访客沙箱重置 | `services/guest_sandbox_service.py`、`services/auth_service.py`（`login_as_guest`） |
+| 自动化用例评估/转化 | `services/automation_service.py`、`api/routes/automation.py`、`data/entities/automation_entity.py` |
+| 自动化用例前端 | `frontend/src/views/AutomationView.vue`、`api/automation.ts`、`views/TestCasesView.vue`（自动化列/筛选） |
 | 前端版本详情 | `frontend/src/views/ProjectDetailView.vue`、`frontend/src/api/version.ts` |
 | 脑图编辑器 | `frontend/src/components/mind-map/MindMapEditor.vue`、`views/MindMapView.vue` |
 | 设计令牌 / 深色覆盖 | `frontend/src/styles/tokens.css`、`styles/element-overrides.css`、`style.css` |
@@ -147,6 +181,8 @@
 
 | commit | 内容 |
 |---|---|
+| `e1e7947` | 自动化用例筛选与转化（评估 + 结构化转化 + 漂移同步） |
+| `98e7ca6` | docs：访客沙箱与基线 411 |
 | `80ac27a` | 访客每次进入重置业务数据 |
 | `68261fd` | 模型配置四态 + 其他模型接入 |
 | `eaf8f73` | docs：模型四态方案 |
