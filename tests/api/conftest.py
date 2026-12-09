@@ -105,6 +105,7 @@ def clean_test_data(test_app):
         session.execute(text("DELETE FROM suite_case_relations"))
         session.execute(text("DELETE FROM test_runs"))
         session.execute(text("DELETE FROM test_suites"))
+        session.execute(text("DELETE FROM automation_cases"))
         session.execute(text("DELETE FROM test_cases"))
         session.commit()
     except Exception as e:

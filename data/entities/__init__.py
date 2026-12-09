@@ -25,6 +25,7 @@ from data.entities.mindmap_version_entity import MindMapVersionEntity
 from data.entities.llm_provider_entity import LLMProviderConfigEntity, LLMTaskModelEntity
 from data.entities.notification_entity import NotificationEntity
 from data.entities.version_entity import ProjectVersionEntity, VersionAssetEntity
+from data.entities.automation_entity import AutomationCaseEntity
 
 __all__ = [
     "UserEntity",
@@ -50,4 +51,5 @@ __all__ = [
     "NotificationEntity",
     "ProjectVersionEntity",
     "VersionAssetEntity",
+    "AutomationCaseEntity",
 ]

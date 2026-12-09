@@ -12,6 +12,7 @@ def _seed_guest_data():
     """造一套访客业务数据：项目 / 版本 / 资产 / 分析 / 用例 / 通知。"""
     from data import session_scope
     from core.models.base import Priority, TestCaseStatus
+    from data.entities.automation_entity import AutomationCaseEntity
     from data.entities.notification_entity import NotificationEntity
     from data.entities.project_entity import ProjectEntity
     from data.entities.testcase_entity import TestCaseEntity
@@ -39,6 +40,15 @@ def _seed_guest_data():
         )
         session.add(
             WorkflowAnalysisEntity(id="AN-GUEST", analysis_id="AN-GUEST", user_id="U-GUEST0001")
+        )
+        session.add(
+            AutomationCaseEntity(
+                auto_id="AT-GUEST",
+                user_id="U-GUEST0001",
+                source_test_id="TC-GUEST",
+                title="上一轮留下的自动化用例",
+                steps=[],
+            )
         )
         session.add(
             TestCaseEntity(
@@ -106,6 +116,7 @@ def test_guest_login_clears_previous_business_data(client):
     assert _count_guest("version_assets") == 0
     assert _count_guest("workflow_analyses") == 0
     assert _count_guest("test_cases") == 0
+    assert _count_guest("automation_cases") == 0
     assert _count_guest("notifications") == 0
 
     # 响应里带上清了多少，便于排查「数据怎么没了」

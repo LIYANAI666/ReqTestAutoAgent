@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 from data import session_scope
+from data.entities.automation_entity import AutomationCaseEntity
 from data.entities.mindmap_version_entity import MindMapVersionEntity
 from data.entities.notification_entity import NotificationEntity
 from data.entities.project_entity import ProjectEntity
@@ -47,6 +48,9 @@ _DELETE_ORDER: List[Tuple[str, Any]] = [
     ("test_runs", TestRunEntity),
     ("test_case_audits", TestCaseAuditEntity),
     ("test_case_versions", TestCaseVersionEntity),
+    # 自动化用例派生自功能用例，必须早于 test_cases 清掉，
+    # 否则新访客会看到上一个访客转化出的自动化用例
+    ("automation_cases", AutomationCaseEntity),
     ("test_cases", TestCaseEntity),
     ("test_suites", TestSuiteEntity),
     ("workflow_test_cases", WorkflowTestCaseEntity),
@@ -113,8 +117,8 @@ def reset_guest_sandbox(user_id: str) -> Dict[str, int]:
             if target.is_dir():
                 shutil.rmtree(target)
         except OSError as exc:  # pragma: no cover - 权限类异常难以稳定构造
-            logger.warning("清理访客上传目录失败 %s: %s", target, exc)
+            logger.warning(f"清理访客上传目录失败 {target}: {exc}")
 
     if counts:
-        logger.info("访客沙箱已重置 %s：%s", user_id, counts)
+        logger.info(f"访客沙箱已重置 {user_id}：{counts}")
     return counts

@@ -86,6 +86,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, titleKey: 'nav.testRuns' }
   },
   {
+    path: '/automation',
+    name: 'Automation',
+    component: () => import('@/views/AutomationView.vue'),
+    meta: { requiresAuth: true, titleKey: 'nav.automation' }
+  },
+  {
     path: '/models',
     name: 'Models',
     component: () => import('@/views/ProviderView.vue'),

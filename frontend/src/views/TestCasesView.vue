@@ -18,6 +18,7 @@ import LoadingState from '@/components/ui/LoadingState.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import StatusTag from '@/components/ui/StatusTag.vue'
 import { testcaseApi, type TestCaseAudit } from '@/api/testcase'
+import { automationApi, type AutomationCandidate, type AutomationLevel } from '@/api/automation'
 import { projectApi } from '@/api/project'
 import { versionApi, type ProjectVersion } from '@/api/version'
 import { workflowApi, type AnalysisRecord } from '@/api/workflow'
@@ -58,6 +59,13 @@ const createdRange = ref<[string, string] | null>(null)
 const page = ref(1)
 const pageSize = 20
 const selection = ref<LibraryCase[]>([])
+
+/* ===== 自动化适配度（只读评估，勾选后才转化） ===== */
+const assessments = ref<Record<string, AutomationCandidate>>({})
+const automationLoading = ref(false)
+const converting = ref(false)
+const filterAutomation = ref<'' | AutomationLevel | 'converted'>('')
+const AUTOMATION_LEVELS: AutomationLevel[] = ['high', 'medium', 'low', 'unsuitable']
 
 /* ===== 工具 ===== */
 function resolveError(error: unknown, fallback: string): string {
@@ -184,11 +192,66 @@ async function loadCases() {
       if (items.length < size || collected.length >= total) break
     }
     cases.value = collected
+    void loadAssessments()
   } catch (error) {
     cases.value = []
     loadError.value = resolveError(error, t('cases.loadError'))
   } finally {
     loading.value = false
+  }
+}
+
+/**
+ * 拉取自动化适配度。评估是只读的，不写库；失败不阻塞用例列表展示。
+ */
+async function loadAssessments() {
+  if (!cases.value.length) {
+    assessments.value = {}
+    return
+  }
+  automationLoading.value = true
+  try {
+    const response = await automationApi.candidates({
+      project_id: projectId.value || undefined,
+      version_id: versionId.value || undefined
+    })
+    const map: Record<string, AutomationCandidate> = {}
+    for (const item of response.items) map[item.test_id] = item
+    assessments.value = map
+  } catch {
+    assessments.value = {}
+  } finally {
+    automationLoading.value = false
+  }
+}
+
+function assessmentOf(item: LibraryCase | null): AutomationCandidate | null {
+  if (!item) return null
+  return assessments.value[item.test_id] ?? null
+}
+
+async function convertSelected(testIds?: string[]) {
+  const targets = testIds?.length ? testIds : selection.value.map((item) => item.test_id)
+  if (!targets.length) return
+  converting.value = true
+  try {
+    const result = await automationApi.convert({ test_ids: targets })
+    await loadAssessments()
+    if (result.total) {
+      ElMessage.success(t('automation.convertDone', { count: result.total }))
+    }
+    if (result.skipped.length) {
+      ElMessage.warning(
+        t('automation.convertSkipped', {
+          count: result.skipped.length,
+          reason: result.skipped[0].reason
+        })
+      )
+    }
+  } catch (error) {
+    ElMessage.error(resolveError(error, t('automation.convertError')))
+  } finally {
+    converting.value = false
   }
 }
 
@@ -209,6 +272,14 @@ const filtered = computed(() => {
     if (filterSub.value && caseSubFunction(item) !== filterSub.value) return false
     if (filterPriority.value && item.priority !== filterPriority.value) return false
     if (filterResult.value && caseResult(item) !== filterResult.value) return false
+    if (filterAutomation.value) {
+      const entry = assessments.value[item.test_id]
+      if (filterAutomation.value === 'converted') {
+        if (!entry?.converted) return false
+      } else if (!entry || entry.level !== filterAutomation.value) {
+        return false
+      }
+    }
     if (createdRange.value) {
       const day = (item.created_at || '').slice(0, 10)
       if (day < createdRange.value[0] || day > createdRange.value[1]) return false
@@ -228,7 +299,7 @@ const paged = computed(() => {
   return filtered.value.slice(start, start + pageSize)
 })
 
-watch([keyword, filterMain, filterSub, filterPriority, filterResult, createdRange], () => {
+watch([keyword, filterMain, filterSub, filterPriority, filterResult, filterAutomation, createdRange], () => {
   page.value = 1
 })
 
@@ -238,6 +309,7 @@ function resetFilters() {
   filterSub.value = ''
   filterPriority.value = ''
   filterResult.value = ''
+  filterAutomation.value = ''
   createdRange.value = null
 }
 
@@ -740,6 +812,16 @@ onMounted(async () => {
           />
         </el-select>
 
+        <el-select v-model="filterAutomation" class="filters__item" :placeholder="t('automation.filter')" clearable>
+          <el-option
+            v-for="item in AUTOMATION_LEVELS"
+            :key="item"
+            :label="t(`automation.level.${item}`)"
+            :value="item"
+          />
+          <el-option :label="t('automation.convertedOnly')" value="converted" />
+        </el-select>
+
         <el-date-picker
           v-model="createdRange"
           class="filters__date"
@@ -758,6 +840,16 @@ onMounted(async () => {
           <span v-if="selection.length" class="table-head__selected">
             {{ t('cases.selected', { count: selection.length }) }}
           </span>
+          <el-button
+            size="small"
+            type="primary"
+            plain
+            :disabled="selection.length === 0"
+            :loading="converting"
+            @click="convertSelected()"
+          >
+            <el-icon class="btn-icon"><MagicStick /></el-icon>{{ t('automation.convertSelected') }}
+          </el-button>
           <el-button
             size="small"
             type="danger"
@@ -799,6 +891,20 @@ onMounted(async () => {
           </el-table-column>
           <el-table-column :label="t('cases.subFunction')" width="120" show-overflow-tooltip>
             <template #default="{ row }">{{ caseSubFunction(row) || '-' }}</template>
+          </el-table-column>
+          <el-table-column :label="t('automation.column')" width="112" align="center">
+            <template #default="{ row }">
+              <el-tooltip
+                v-if="assessmentOf(row)"
+                placement="top"
+                :content="assessmentOf(row)!.reasons.map((item) => `${item.points > 0 ? '+' : ''}${item.points} ${item.text}`).join('；')"
+              >
+                <span class="auto-badge" :class="`is-${assessmentOf(row)!.level}`">
+                  {{ assessmentOf(row)!.score }} · {{ t(`automation.level.${assessmentOf(row)!.level}`) }}
+                </span>
+              </el-tooltip>
+              <span v-else class="auto-badge is-unknown">{{ automationLoading ? '…' : '-' }}</span>
+            </template>
           </el-table-column>
           <el-table-column :label="t('cases.priority')" width="86" align="center">
             <template #default="{ row }">
@@ -919,6 +1025,51 @@ onMounted(async () => {
         <div class="detail-block">
           <p class="detail-block__label">{{ t('cases.colExpected') }}</p>
           <p class="detail-text">{{ detailCase.expected_result || '-' }}</p>
+        </div>
+
+        <div class="detail-block">
+          <p class="detail-block__label">{{ t('automation.fitness') }}</p>
+          <template v-if="assessmentOf(detailCase)">
+            <div class="auto-score">
+              <span class="auto-score__value">{{ assessmentOf(detailCase)!.score }}</span>
+              <span class="auto-badge" :class="`is-${assessmentOf(detailCase)!.level}`">
+                {{ t(`automation.level.${assessmentOf(detailCase)!.level}`) }}
+              </span>
+            </div>
+            <div class="auto-dims">
+              <span>{{ t('automation.dim.stability') }} {{ assessmentOf(detailCase)!.dimensions.stability }}/35</span>
+              <span>{{ t('automation.dim.repeatability') }} {{ assessmentOf(detailCase)!.dimensions.repeatability }}/30</span>
+              <span>{{ t('automation.dim.frequency') }} {{ assessmentOf(detailCase)!.dimensions.frequency }}/20</span>
+              <span>{{ t('automation.dim.assertability') }} {{ assessmentOf(detailCase)!.dimensions.assertability }}/15</span>
+            </div>
+            <ul class="auto-reasons">
+              <li
+                v-for="reason in assessmentOf(detailCase)!.reasons"
+                :key="reason.code"
+                :class="`is-${reason.type}`"
+              >
+                <span class="auto-reasons__points">{{ reason.points > 0 ? `+${reason.points}` : reason.points }}</span>
+                <span>{{ reason.text }}</span>
+              </li>
+            </ul>
+            <p v-if="assessmentOf(detailCase)!.blockers.length" class="auto-blocker">
+              {{ assessmentOf(detailCase)!.blockers[0].text }}
+            </p>
+            <p v-if="assessmentOf(detailCase)!.converted" class="auto-converted">
+              {{ t('automation.alreadyConverted', { id: assessmentOf(detailCase)!.converted!.auto_id }) }}
+            </p>
+            <el-button
+              v-else
+              type="primary"
+              plain
+              size="small"
+              :loading="converting"
+              @click="convertSelected([detailCase.test_id])"
+            >
+              {{ t('automation.convertOne') }}
+            </el-button>
+          </template>
+          <p v-else class="detail-empty">{{ automationLoading ? t('common.loading') : t('automation.noAssessment') }}</p>
         </div>
 
         <div class="detail-block">
@@ -1382,5 +1533,109 @@ onMounted(async () => {
   color: var(--rt-warning-text);
   border: 1px solid var(--rt-warning-border);
   white-space: nowrap;
+}
+
+/* ===== 自动化适配度 ===== */
+.auto-badge {
+  display: inline-block;
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 20px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.auto-badge.is-high {
+  background: var(--rt-success-soft);
+  color: var(--rt-success);
+  border-color: var(--rt-success-border);
+}
+
+.auto-badge.is-medium {
+  background: var(--rt-warning-soft);
+  color: var(--rt-warning-text);
+  border-color: var(--rt-warning-border);
+}
+
+.auto-badge.is-low {
+  background: var(--rt-surface-muted);
+  color: var(--rt-text-2);
+  border-color: var(--rt-border);
+}
+
+.auto-badge.is-unsuitable {
+  background: var(--rt-danger-soft);
+  color: var(--rt-danger);
+  border-color: var(--rt-danger-border);
+}
+
+.auto-badge.is-unknown {
+  color: var(--rt-text-3);
+  border-color: var(--rt-border);
+}
+
+.auto-score {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.auto-score__value {
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--rt-text);
+}
+
+.auto-dims {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--rt-text-2);
+}
+
+.auto-reasons {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+
+.auto-reasons li {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--rt-text-2);
+}
+
+.auto-reasons__points {
+  flex: 0 0 34px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.auto-reasons li.is-plus .auto-reasons__points {
+  color: var(--rt-success);
+}
+
+.auto-reasons li.is-minus .auto-reasons__points {
+  color: var(--rt-danger);
+}
+
+.auto-blocker {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--rt-danger);
+}
+
+.auto-converted {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--rt-text-2);
 }
 </style>
