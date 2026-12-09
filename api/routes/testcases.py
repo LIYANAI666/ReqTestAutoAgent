@@ -6,7 +6,7 @@ import time
 from typing import Any, Dict, List, Optional
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException, Depends, Query, Request, File, Form, UploadFile
+from fastapi import APIRouter, HTTPException, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 from sqlalchemy import and_, or_, text
@@ -16,28 +16,19 @@ from data.database import get_session, safe_commit
 from data.repositories.testcase_repository import (
     TestCaseRepository,
     TestSuiteRepository,
-    TestRunRepository,
-    TestExecutionRepository
 )
 from data.entities.testcase_entity import (
     TestCaseEntity,
     TestSuiteEntity,
-    TestRunEntity,
     TestExecutionEntity,
     TestCaseAuditEntity,
-    TestCaseVersionEntity
+    TestCaseVersionEntity,
 )
-from core.models.base import TestCaseType, TestMethod, Priority, TestCaseStatus, Status
+from core.models.base import TestCaseType, TestMethod, Priority, TestCaseStatus
 from api.dependencies import get_current_user_id, get_current_user
 from utils.redis_cache import get_redis
 from services.audit_service import AuditService
 from services.testcase_version_service import TestCaseVersionService
-from services.test_run_service import (
-    MAX_JUNIT_BYTES,
-    TestRunImportError,
-    import_junit_xml,
-    recalculate_run_stats,
-)
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -105,27 +96,6 @@ class TestSuiteCreateRequest(BaseModel):
     environment: Optional[str] = Field(None, description="测试环境")
     timeout: Optional[int] = Field(None, description="超时时间(秒)")
     author: Optional[str] = Field(None, description="作者")
-
-
-class TestRunCreateRequest(BaseModel):
-    """测试运行创建请求"""
-    suite_id: str = Field(..., description="套件ID")
-    environment: Optional[str] = Field(None, description="测试环境")
-    executor: Optional[str] = Field(None, description="执行人员")
-    project_id: Optional[str] = Field(None, description="归属项目")
-    version_id: Optional[str] = Field(None, description="归属项目版本")
-
-
-class TestExecutionCreateRequest(BaseModel):
-    """测试执行记录创建请求"""
-    test_id: str = Field(..., description="测试用例ID")
-    run_id: str = Field(..., description="测试运行ID")
-    status: str = Field(..., description="执行状态(passed/failed/blocked)")
-    actual_result: Optional[str] = Field(None, description="实际结果")
-    error_message: Optional[str] = Field(None, description="错误信息")
-    screenshot_path: Optional[str] = Field(None, description="截图路径")
-    execution_time: Optional[float] = Field(None, description="执行耗时(秒)")
-    executor: Optional[str] = Field(None, description="执行人员")
 
 
 class TestCaseStatsResponse(BaseModel):
@@ -377,202 +347,6 @@ async def create_test_suite(
     )
     
     result = repo.create(suite)
-    safe_commit(session)
-    
-    return result.to_dict()
-
-
-# 测试运行接口
-@router.get("/runs", response_model=List[Dict[str, Any]])
-async def get_test_runs(
-    suite_id: Optional[str] = Query(None, description="套件ID"),
-    version_id: Optional[str] = Query(None, description="版本ID过滤"),
-    user_id: str = Depends(get_current_user_id),
-    session: Session = Depends(get_session)
-):
-    """获取当前用户的测试运行列表"""
-    repo = TestRunRepository(session)
-
-    if suite_id:
-        runs = repo.find_by_suite(suite_id)
-    else:
-        runs = repo.find_by_user(user_id)
-
-    items = [run.to_dict() for run in runs if run.user_id == user_id]
-    if version_id:
-        items = [item for item in items if item.get("version_id") == version_id]
-    return items
-
-
-@router.post("/runs", response_model=Dict[str, Any])
-async def create_test_run(
-    request: TestRunCreateRequest,
-    user_id: str = Depends(get_current_user_id),
-    session: Session = Depends(get_session)
-):
-    """创建测试运行"""
-    repo = TestRunRepository(session)
-    suite_repo = TestSuiteRepository(session)
-    
-    # 验证套件是否存在且属于当前用户
-    suite = suite_repo.get_by_suite_id(request.suite_id)
-    if not suite or suite.user_id != user_id:
-        raise HTTPException(status_code=404, detail=f"套件不存在: {request.suite_id}")
-    
-    # 生成唯一的运行ID
-    count = repo.count([])
-    run_id = f"TR-{str(count + 1).zfill(4)}"
-    
-    run = TestRunEntity(
-        run_id=run_id,
-        suite_id=request.suite_id,
-        project_id=request.project_id,
-        version_id=request.version_id,
-        user_id=user_id,
-        environment=request.environment,
-        executor=request.executor,
-        status=Status.PENDING,
-        created_at=datetime.now()
-    )
-    
-    result = repo.create(run)
-    safe_commit(session)
-    
-    return result.to_dict()
-
-
-@router.get("/runs/{run_id}", response_model=Dict[str, Any])
-async def get_test_run_detail(
-    run_id: str,
-    user_id: str = Depends(get_current_user_id),
-    session: Session = Depends(get_session)
-):
-    """获取测试运行详情（含执行明细），仅限本人"""
-    repo = TestRunRepository(session)
-    run = repo.get_by_run_id(run_id)
-    if not run or run.user_id != user_id:
-        raise HTTPException(status_code=404, detail=f"测试运行不存在: {run_id}")
-
-    execution_repo = TestExecutionRepository(session)
-    data = run.to_dict()
-    data["executions"] = [item.to_dict() for item in execution_repo.find_by_run(run_id)]
-    return data
-
-
-@router.post("/runs/{run_id}/finish", response_model=Dict[str, Any])
-async def finish_test_run(
-    run_id: str,
-    user_id: str = Depends(get_current_user_id),
-    session: Session = Depends(get_session)
-):
-    """结束测试运行：标记完成并结算耗时"""
-    repo = TestRunRepository(session)
-    run = repo.get_by_run_id(run_id)
-    if not run or run.user_id != user_id:
-        raise HTTPException(status_code=404, detail=f"测试运行不存在: {run_id}")
-
-    run.status = Status.COMPLETED
-    run.end_time = datetime.now()
-    if run.start_time:
-        run.duration = (run.end_time - run.start_time).total_seconds()
-    repo.update(run)
-    safe_commit(session)
-
-    return run.to_dict()
-
-
-@router.post("/runs/{run_id}/import-junit", response_model=Dict[str, Any])
-async def import_test_run_junit(
-    run_id: str,
-    file: UploadFile = File(..., description="JUnit XML 结果文件"),
-    executor: Optional[str] = Form(None, description="执行人员"),
-    user_id: str = Depends(get_current_user_id),
-    session: Session = Depends(get_session)
-):
-    """导入 JUnit XML 执行结果：按 test_id 精确匹配用例，重复用例覆盖旧记录"""
-    run = TestRunRepository(session).get_by_run_id(run_id)
-    if not run or run.user_id != user_id:
-        raise HTTPException(status_code=404, detail=f"测试运行不存在: {run_id}")
-
-    content = await file.read(MAX_JUNIT_BYTES + 1)
-    try:
-        summary = import_junit_xml(session, user_id, run, content, executor=executor)
-    except TestRunImportError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-
-    safe_commit(session)
-    return summary
-
-
-# 测试执行接口
-@router.get("/executions", response_model=List[Dict[str, Any]])
-async def get_test_executions(
-    test_id: Optional[str] = Query(None, description="测试用例ID"),
-    run_id: Optional[str] = Query(None, description="测试运行ID"),
-    user_id: str = Depends(get_current_user_id),
-    session: Session = Depends(get_session)
-):
-    """获取当前用户的测试执行记录列表"""
-    repo = TestExecutionRepository(session)
-    
-    if test_id:
-        executions = repo.find_by_test(test_id)
-    elif run_id:
-        executions = repo.find_by_run(run_id)
-    else:
-        executions = repo.find_by_user(user_id)
-    
-    return [execution.to_dict() for execution in executions if execution.user_id == user_id]
-
-
-@router.post("/executions", response_model=Dict[str, Any])
-async def create_test_execution(
-    request: TestExecutionCreateRequest,
-    user_id: str = Depends(get_current_user_id),
-    session: Session = Depends(get_session)
-):
-    """创建测试执行记录，并同步刷新所属运行批次的统计"""
-    repo = TestExecutionRepository(session)
-    test_repo = TestCaseRepository(session)
-    run_repo = TestRunRepository(session)
-    
-    # 验证测试用例存在且属于当前用户
-    test_case = test_repo.get_by_test_id(request.test_id)
-    if not test_case or test_case.user_id != user_id:
-        raise HTTPException(status_code=404, detail=f"测试用例不存在: {request.test_id}")
-    
-    # 验证测试运行存在且属于当前用户
-    run = run_repo.get_by_run_id(request.run_id)
-    if not run or run.user_id != user_id:
-        raise HTTPException(status_code=404, detail=f"测试运行不存在: {request.run_id}")
-    
-    # 验证状态
-    if request.status.lower() not in ['passed', 'failed', 'blocked']:
-        raise HTTPException(status_code=400, detail="无效的状态，必须是 passed/failed/blocked")
-    
-    # 生成唯一的执行ID
-    count = repo.count([])
-    execution_id = f"TE-{str(count + 1).zfill(6)}"
-    
-    execution = TestExecutionEntity(
-        execution_id=execution_id,
-        test_id=request.test_id,
-        run_id=request.run_id,
-        user_id=user_id,
-        status=request.status.lower(),
-        actual_result=request.actual_result,
-        error_message=request.error_message,
-        screenshot_path=request.screenshot_path,
-        execution_time=request.execution_time,
-        executor=request.executor,
-        executed_at=datetime.now()
-    )
-    
-    result = repo.create(execution)
-
-    # 同步运行批次统计
-    recalculate_run_stats(session, run)
-
     safe_commit(session)
     
     return result.to_dict()

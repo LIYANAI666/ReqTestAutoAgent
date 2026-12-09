@@ -19,8 +19,7 @@ import {
   Plus,
   Refresh,
   Tickets,
-  UploadFilled,
-  View
+  UploadFilled
 } from '@element-plus/icons-vue'
 import AppCard from '@/components/ui/AppCard.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
@@ -318,13 +317,6 @@ function goCases() {
   })
 }
 
-function goRuns() {
-  router.push({
-    path: '/test-runs',
-    query: { project_id: projectId.value, version_id: selectedId.value }
-  })
-}
-
 function goBack() {
   router.push('/projects')
 }
@@ -411,7 +403,6 @@ onBeforeUnmount(releaseUrls)
                 </el-button>
                 <el-button :icon="Document" @click="goAnalysis">{{ t('version.goAnalysis') }}</el-button>
                 <el-button :icon="Tickets" @click="goCases">{{ t('version.goCases') }}</el-button>
-                <el-button :icon="View" @click="goRuns">{{ t('version.goRuns') }}</el-button>
               </div>
             </div>
           </AppCard>

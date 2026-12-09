@@ -1,6 +1,6 @@
 # CONTEXT-SUMMARY（上下文压缩快照）
 
-> 更新：2026-12-09 17:20（第三次压缩，191 行/16KB → 约 110 行/9KB）。跨会话恢复用，只留可执行事实；细节查 git 与源码。
+> 更新：2026-12-09 18:40。跨会话恢复用，只留可执行事实；细节查 git 与源码。
 
 ---
 
@@ -8,7 +8,7 @@
 
 - 项目：`E:\学习课件\ReqTestAutoAgent`｜栈：FastAPI + SQLAlchemy + LangGraph / Vue3 + Element Plus + Vite / SQLite
 - 唯一解释器：`.venv310\Scripts\python.exe`（3.10.11）
-- 后端：`.venv310\Scripts\python.exe -m pytest tests -q` → **435 passed / 1 skipped**
+- 后端：`.venv310\Scripts\python.exe -m pytest tests -q` → **422 passed / 1 skipped**（删除测试执行模块后 -13）
   - skip = `test_start_graph_workflow_with_text`，由 `tests/llm_probe.py` 探活决定（DeepSeek 余额为负 → 自动 skip，充值后自动转执行）
 - 前端：`npx vue-tsc --noEmit`（0 错）｜`npx vitest run`（**100 passed**）｜`npm run build`
 - 主线：需求文档 + 原型 → AI 分析 → 脑图 → 用例 → 执行，全链路按「项目 + 版本」归档，上游改动联动下游
@@ -33,6 +33,7 @@
 | 模型目录 | DeepSeek / Kimi / 智谱 GLM / 硅基流动 / OpenRouter / `custom`(其他，OpenAI 兼容)；原生协议不支持 |
 | 访客沙箱 | `services/guest_sandbox_service.reset_guest_sandbox()`，`login_as_guest` 后调用（开关 `GUEST_RESET_ON_LOGIN`，默认开）：清 15 张业务表 + `uploads/{pid}`，**不删账号/login_logs**，失败只 warning |
 | 自动化用例 | `services/automation_service.py` + `api/routes/automation.py` + `views/AutomationView.vue` |
+| ~~测试执行批次~~ | **2026-12-09 已删除**：`TestRunsView.vue`、`/runs`+`/executions` 接口、`services/test_run_service.py` 全下线；表 `test_runs`/`test_executions` 与实体保留，数据不删 |
 | 通知中心 | `notification_entity` / `notification_service`；写入在 `orchestrator/graph/service.py` start、confirm 终态（try/except 包裹） |
 | 演示模式 | `services/demo_service.py`、`api/routes/demo.py`、前端 `/demo` |
 | 模型门禁 | `frontend/src/utils/llmReady.ts`（要求 **已验证**，不只「有 Key」）；向导态存 `stores/projectWizard.ts` |
@@ -60,6 +61,7 @@
 - 分析：`POST /workflow/analyses/generate {project_id, version_id}`（汇总正文 + ≤5 张原型）、`PUT /workflow/analyses/{id}`、`POST /workflow/analyses/{id}/sync`
 - 过滤：`/workflow/analyses?project_id=&version_id=`、`/testcases/library?version_id=&needs_review=`、`/testcases/runs?version_id=`
 - 自动化：`/api/v1/automation/{candidates|summary|convert|check-drift|列表|{id}|{id}/sync}`
+- **已下线**：`/testcases/runs*`、`/testcases/executions*`（前端不再有入口，调用返回 404）
 
 ## 七、踩坑表
 
@@ -114,6 +116,7 @@
 | 前端详情/脑图 | `views/ProjectDetailView.vue`、`api/version.ts`、`components/mind-map/MindMapEditor.vue`、`views/MindMapView.vue` |
 | 设计令牌 | `frontend/src/styles/tokens.css`、`styles/element-overrides.css`、`style.css` |
 | 一键截图 | `scripts/shot_preview.py`（同命令内起停，不留后台进程） |
+| 已删除模块留痕 | `docs/IMPLEMENTATION_STATUS.md` 第 74 项（REMOVED，含删除范围） |
 | 实现状态 | `docs/IMPLEMENTATION_STATUS.md`、`docs/PROJECT_STRUCTURE.md`、`docs/_baseline.json` |
 
 ## 十一、最近提交

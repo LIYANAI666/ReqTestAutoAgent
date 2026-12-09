@@ -13,7 +13,6 @@ import {
   Connection,
   Cpu,
   DocumentAdd,
-  Finished,
   FolderOpened,
   HomeFilled,
   MagicStick,
@@ -46,7 +45,6 @@ const groups = [
       { path: '/mindmap', labelKey: 'nav.mindmap', icon: Share },
       { path: '/mindmap-review', labelKey: 'nav.workflow', icon: Connection },
       { path: '/testcases', labelKey: 'nav.cases', icon: Tickets },
-      { path: '/test-runs', labelKey: 'nav.testRuns', icon: Finished },
       { path: '/automation', labelKey: 'nav.automation', icon: Operation }
     ]
   },

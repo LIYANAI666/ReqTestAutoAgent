@@ -19,7 +19,7 @@ from data import session_scope
 from data.entities.project_entity import ProjectEntity
 from data.entities.version_entity import ProjectVersionEntity, VersionAssetEntity
 from data.entities.workflow_entity import WorkflowAnalysisEntity, WorkflowMindMapEntity
-from data.entities.testcase_entity import TestCaseEntity, TestRunEntity
+from data.entities.testcase_entity import TestCaseEntity
 from utils.document_parser import document_parser
 from utils.logger import get_logger
 
@@ -431,11 +431,6 @@ class VersionService:
                 .filter(TestCaseEntity.is_deleted.is_(False))
                 .count()
             )
-            run_count = (
-                session.query(TestRunEntity)
-                .filter_by(version_id=version_id, user_id=user_id)
-                .count()
-            )
             # 必须在会话内取字段：session_scope 退出后实例会被 expire，
             # 再访问属性会抛 DetachedInstanceError
             analyses_payload = [
@@ -456,7 +451,6 @@ class VersionService:
                 "analysis": len(analyses_payload),
                 "mindmap": mindmap_count,
                 "testcase": case_count,
-                "run": run_count,
             },
             "analyses": analyses_payload,
         }

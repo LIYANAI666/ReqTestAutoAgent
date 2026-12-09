@@ -2,10 +2,6 @@ import { get, post, put, del } from '@/utils/http'
 import type {
   TestCase,
   TestSuite,
-  TestRun,
-  TestRunDetail,
-  TestExecution,
-  JunitImportResult,
   TestCaseVersion,
   Stats,
   PageResponse
@@ -133,56 +129,5 @@ export const suiteApi = {
 
   create(data: { name: string; description?: string; project_id?: string }): Promise<TestSuite> {
     return post('/testcases/suites', data)
-  }
-}
-
-export const runApi = {
-  /** 当前用户的执行批次列表 */
-  getList(params?: { version_id?: string }): Promise<TestRun[]> {
-    return get('/testcases/runs', { params })
-  },
-
-  /** 批次详情（含执行明细） */
-  getDetail(runId: string): Promise<TestRunDetail> {
-    return get(`/testcases/runs/${runId}`)
-  },
-
-  create(data: {
-    suite_id: string; environment?: string; executor?: string;
-    project_id?: string; version_id?: string
-  }): Promise<TestRun> {
-    return post('/testcases/runs', data)
-  },
-
-  /** 结束批次并结算耗时 */
-  finish(runId: string): Promise<TestRun> {
-    return post(`/testcases/runs/${runId}/finish`)
-  },
-
-  /** 回填单条执行结果，后端自动聚合批次统计 */
-  createExecution(data: {
-    test_id: string
-    run_id: string
-    status: 'passed' | 'failed' | 'blocked'
-    actual_result?: string
-    error_message?: string
-    execution_time?: number
-    executor?: string
-  }): Promise<TestExecution> {
-    return post('/testcases/executions', data)
-  },
-
-  getExecutions(params?: { run_id?: string; test_id?: string }): Promise<TestExecution[]> {
-    return get('/testcases/executions', { params })
-  },
-
-  /** 导入 JUnit XML 结果：按 test_id 精确匹配，重复用例覆盖旧记录 */
-  importJunit(runId: string, file: File, executor?: string): Promise<JunitImportResult> {
-    const form = new FormData()
-    form.append('file', file)
-    if (executor) form.append('executor', executor)
-    return post(`/testcases/runs/${runId}/import-junit`, form, {
-      headers: { 'Content-Type': 'multipart/form-data' }
-    })
   }
 }
